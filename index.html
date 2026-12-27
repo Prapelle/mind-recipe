@@ -279,11 +279,11 @@ function shopping() {
       const n = canon(chosen(p, g)), s = status(n);
       if (g.names.length > 1 && !g.names.some(got)) choices.push({ p, r, g, n });
       const box = s === 'low' ? low : got(n) ? null : need; if (!box) continue;
-      if (!box.has(n)) box.set(n, []); box.get(n).push({ amount: g.amount, unit: g.unit, scale });
+      if (!box.has(n)) box.set(n, []); box.get(n).push({ amount: g.amount, unit: g.unit, scale, title: r.title });
     }
   }
   const order = { meat: 0, veg: 1, season: 2 };
-  const sort = (m) => [...m].map(([name, l]) => ({ name, amount: sumAmounts(l), category: cat.get(name) })).sort((x, y) => (order[x.category] ?? 3) - (order[y.category] ?? 3));
+  const sort = (m) => [...m].map(([name, l]) => ({ name, amount: sumAmounts(l), category: cat.get(name), from: [...new Set(l.map((x) => x.title))].join(', ') })).sort((x, y) => (order[x.category] ?? 3) - (order[y.category] ?? 3));
   return { need: sort(need), low: sort(low), choices };
 }
 const picked = () => { const s = shopping(); return [...s.need.filter((i) => !ui.skip[i.name]), ...s.low.filter((i) => ui.take[i.name])]; };
@@ -314,7 +314,7 @@ async function enter() {
 }
 function listen() {
   const waiting = new Set(['recipes', 'techniques', 'ingredients', 'favs', 'pantry', 'notes', 'plan', 'topics']);
-  const got1 = (k) => { waiting.delete(k); index(); if (!waiting.size) { if (mode !== 'ready') syncTopic(); mode = 'ready'; render(); } };
+  const got1 = (k) => { waiting.delete(k); index(); if (!waiting.size) { const first = mode !== 'ready'; if (first) syncTopic(); mode = 'ready'; render(); if (first) pullBought(); if (first || k === 'plan' || k === 'recipes') syncMeals(); } };
   const bad = (e) => { console.error(e); mode = e.code === 'permission-denied' ? 'denied' : 'offline'; render(); };
   const list = (ref, k) => stops.push(ref.onSnapshot((s) => { D[k] = s.docs.map((d) => ({ ...d.data(), id: d.id })); got1(k); }, bad));
   list(col('recipes'), 'recipes'); list(col('techniques'), 'techniques'); list(col('ingredients'), 'ingredients'); list(mine().collection('plan'), 'plan');
@@ -375,6 +375,51 @@ async function migrate(btn) {
     await b.commit(); mode = 'loading'; render(); listen(); toast(rs.length ? `ย้ายครบ ${rs.length} สูตรแล้ว` : 'พร้อมใช้งานแล้ว');
   } catch (e) { fail(e); btn.disabled = false; btn.textContent = 'ลองย้ายอีกครั้ง'; }
 }
+
+/* ---------- LILY (รายการซื้อ) ----------
+   ใช้บัญชี Google ที่ล็อกอินอยู่ยืนยันตัวกับ LILY · แต่ละคนมีเซิร์ฟเวอร์ของตัวเอง ลองทีละตัวแล้วจำไว้ */
+const LILY_APIS = ['https://lily.jsuparkit.workers.dev', 'https://lily.prapelle-me.workers.dev'];
+const LILY_URL = 'https://prapelle.github.io/lily-web/#shop';
+const mem = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* จำไม่ได้ก็แค่ลองใหม่ครั้งหน้า */ } } };
+async function lily(path, body) {
+  const user = firebase.auth().currentUser; if (!user) throw Object.assign(new Error('signed out'), { why: 'net' });
+  const token = await user.getIdToken(), slot = 'mr_lily_' + user.uid, first = mem.get(slot);
+  let why = 'none';
+  for (const base of [...new Set([LILY_APIS.includes(first) ? first : LILY_APIS[0], ...LILY_APIS])]) {
+    let res; try { res = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); } catch (e) { why = 'net'; continue; }
+    if (res.status === 403) continue;
+    if (res.ok) { mem.set(slot, base); return res.json(); }
+    // 401/404 = LILY รุ่นเก่าที่ยังไม่รู้จักรายการซื้อ
+    why = [401, 404].includes(res.status) ? 'old' : 'net';
+  }
+  throw Object.assign(new Error('lily ' + why), { why });
+}
+const LILY_WHY = { none: 'บัญชีนี้ยังไม่มี LILY', old: 'LILY ยังไม่ได้อัปเดต ลองใหม่อีกสักครู่', net: 'ต่อ LILY ไม่ได้ เช็กเน็ตแล้วลองใหม่' };
+let pulling = 0;
+// ของที่ติ๊กซื้อใน LILY → “มี” ในครัว แล้วบอก LILY ว่ารับแล้ว (บอกหลังบันทึกสำเร็จเท่านั้น)
+async function pullBought() {
+  if (mode !== 'ready' || Date.now() - pulling < 15000) return; pulling = Date.now();
+  const who = me && me.uid;
+  try {
+    const { items } = await lily('/api/shop/bought'); if (!items.length || !me || me.uid !== who) return;
+    const b = db.batch(), names = {};
+    for (const i of items) { const n = canon(i.name); names[n] = 'have'; if (!cat.has(n) && CATS[i.category]) b.set(col('ingredients').doc(docId(n)), { name: n, category: i.category, aliases: [] }, { merge: true }); }
+    b.set(mine().collection('data').doc('pantry'), { items: names }, { merge: true });
+    await b.commit(); await lily('/api/shop/ack', { items: items.map(({ id, done_at }) => ({ id, done_at })) });
+    const l = Object.keys(names); toast(`ของที่ซื้อเข้าครัวแล้ว: ${l.slice(0, 3).join(', ')}${l.length > 3 ? ` และอีก ${l.length - 3}` : ''}`);
+  } catch (e) { console.warn(e.message); }
+}
+// เมนูที่จะทำ → สรุปเช้าและแดชบอร์ดของ LILY (ส่งเฉพาะตอนเปลี่ยน)
+let mealT;
+function syncMeals() {
+  clearTimeout(mealT); mealT = setTimeout(async () => {
+    if (mode !== 'ready' || !me) return;
+    const meals = activePlan().filter((p) => p.date >= iso()).slice(0, 60).map((p) => ({ date: p.date, title: recipe(p.recipeId).title })), sig = JSON.stringify(meals), slot = 'mr_meals_' + me.uid;
+    if ((mem.get(slot) || '[]') === sig) return;
+    try { await lily('/api/shop/meals', { meals }); mem.set(slot, sig); } catch (e) { console.warn(e.message); }
+  }, 1500);
+}
+const cart = () => picked().map((i) => ({ name: i.name, amount: i.amount, category: CATS[i.category] ? i.category : 'other', note: i.from || '' }));
 
 /* ---------- หน้าจอ ---------- */
 const app = () => $('#app');
@@ -487,10 +532,11 @@ function vPlan() {
   const ps = activePlan(), s = shopping(), n = picked().length;
   const item = (i, on, a) => `<label class="check"><input type="checkbox" data-buy="${a}" data-k="${esc(i.name)}" ${on ? 'checked' : ''}><span class="n" style="color:inherit">${esc(i.name)}</span><span class="amt" style="font-size:14px">${esc(i.amount)}</span></label>`;
   const ch = s.choices.map(({ p, r, g, n: cur }) => `<div style="padding:8px 0"><p class="mute" style="font-size:14px;margin-bottom:6px">${esc(r.title)} ใช้อะไร</p><div class="chips">${g.names.map((x) => `<button type="button" class="chip" style="padding:0 12px" data-a="choose" data-id="${esc(p.id)}" data-k="${esc(x)}" data-all="${esc(JSON.stringify(g.names))}" aria-pressed="${canon(x) === cur}">${esc(x)}</button>`).join('')}</div></div>`).join('');
-  const acts = `<button type="button" class="btn alt" data-a="bought">ซื้อแล้ว เข้าครัว</button><button type="button" class="btn" data-a="copy">คัดลอก ${n} อย่าง</button>`;
+  const same = n && ui.sent === JSON.stringify(cart());
+  const acts = `<button type="button" class="btn alt" style="flex:none" data-a="copy">คัดลอก</button>${same ? `<a class="btn olive" style="display:grid;place-items:center;text-decoration:none" href="${LILY_URL}">ส่งแล้ว เปิดใน LILY</a>` : `<button type="button" class="btn" data-a="send">ส่งไป LILY ${n} อย่าง</button>`}`;
   return `<main class="wrap ${n ? 'bar' : ''}">${head('จะทำ', ps.length ? `เลือกไว้ ${ps.length} เมนู` : 'ยังไม่ได้เลือกเมนู')}
   <div class="plan"><section style="display:flex;flex-direction:column;gap:10px">${ps.map((p) => `<div class="meal" style="padding:0">${mealCard(p, `<span class="sm clay">${dayText(p.date)}</span>`)}<button type="button" class="x" data-a="planMenu" data-id="${esc(p.id)}" aria-label="จัดการ ${esc(recipe(p.recipeId).title)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.010M12 12v.010M12 19v.010" stroke-width="3.500"/></svg></button></div>`).join('')}<a class="dash" href="#/">+ เลือกเมนู</a></section>
-  ${ps.length ? `<section class="card" style="gap:0"><div class="row between"><h2>ของที่ขาด</h2><span class="sm mute">เอาติ๊กออกถ้าไม่ซื้อ</span></div>${ch}${s.need.map((i) => item(i, !ui.skip[i.name], 'skip')).join('') || '<p class="empty">ของครบแล้ว ไม่ต้องซื้ออะไร</p>'}${s.low.length ? `<p class="mute" style="padding:14px 0 2px;font-size:14px">ใกล้หมด ติ๊กถ้าจะซื้อเพิ่ม</p>${s.low.map((i) => item(i, !!ui.take[i.name], 'take')).join('')}` : ''}${W() && n ? `<div class="row" style="margin-top:16px">${acts}</div>` : ''}</section>` : ''}</div></main>
+  ${ps.length ? `<section class="card" style="gap:0"><div class="row between"><h2>ของที่ขาด</h2><span class="sm mute">เอาติ๊กออกถ้าไม่ซื้อ</span></div>${ch}${s.need.map((i) => item(i, !ui.skip[i.name], 'skip')).join('') || '<p class="empty">ของครบแล้ว ไม่ต้องซื้ออะไร</p>'}${s.low.length ? `<p class="mute" style="padding:14px 0 2px;font-size:14px">ใกล้หมด ติ๊กถ้าจะซื้อเพิ่ม</p>${s.low.map((i) => item(i, !!ui.take[i.name], 'take')).join('')}` : ''}${n ? '<button type="button" class="link" style="align-self:flex-start;margin-top:6px" data-a="bought">ซื้อครบแล้ว ใส่เข้าครัวเลย</button>' : ''}${W() && n ? `<div class="row" style="margin-top:10px">${acts}</div>` : ''}</section>` : ''}</div></main>
   ${n && !W() ? `<div class="act up"><div>${acts}</div></div>` : ''}${nav('#/plan')}`;
 }
 
@@ -654,6 +700,11 @@ const A = {
     if (v === 'edit') { const n = await planDialog(r.title, p, 'บันทึก'); if (n) ref.update(n).catch(fail); }
   },
   choose: (b) => { const p = D.plan.find((x) => x.id === b.dataset.id), group = JSON.parse(b.dataset.all).map(canon); mine().collection('plan').doc(p.id).update({ choices: [...(p.choices || []).filter((c) => !group.includes(canon(c))), b.dataset.k] }).catch(fail); },
+  send: async (b) => {
+    const items = cart(); b.disabled = true; b.textContent = 'กำลังส่ง...';
+    try { await lily('/api/shop/import', { items }); ui.sent = JSON.stringify(items); toast(`ส่ง ${items.length} อย่างไป LILY แล้ว`); } catch (e) { console.warn(e.message); toast(LILY_WHY[e.why] || LILY_WHY.net); }
+    render();
+  },
   copy: async () => { const t = 'รายการซื้อ\n' + picked().map((i) => `- ${clean(i.name + ' ' + i.amount)}`).join('\n'); try { await navigator.clipboard.writeText(t); toast('คัดลอกรายการแล้ว'); } catch (e) { ask('คัดลอกรายการ', `<textarea class="in1" rows="8" readonly>${esc(t)}</textarea>`, [{ t: 'ปิด', v: null }]); } },
   bought: async () => { const l = picked(); if (!await sure(`ซื้อครบ ${l.length} อย่างแล้วใช่ไหม`, l.map((i) => i.name).join(', ') + ' จะเปลี่ยนเป็น “มี” ในครัว', 'ใช่ เข้าครัว')) return; mine().collection('data').doc('pantry').set({ items: Object.fromEntries(l.map((i) => [i.name, 'have'])) }, { merge: true }).catch(fail); ui.skip = {}; ui.take = {}; toast('ใส่เข้าครัวแล้ว'); },
   profile: async () => {
@@ -676,8 +727,9 @@ document.addEventListener('change', (e) => {
 });
 function syncTopic() { const m = decodeURIComponent(location.hash).match(/^#\/t\/(.+)$/), t = m && D.techniques.find((x) => x.id === m[1]); if (t) ui.open = t.topic; }
 WIDE.addEventListener('change', () => { if (mode === 'ready') render(); });
-addEventListener('hashchange', () => { ui.moved = true; syncTopic(); if (mode === 'ready') { if (document.activeElement) document.activeElement.blur(); render(); scrollTo(0, 0); loadBig(); } });
+addEventListener('hashchange', () => { ui.moved = true; syncTopic(); if (location.hash === '#/plan' || location.hash === '#/pantry') pullBought(); if (mode === 'ready') { if (document.activeElement) document.activeElement.blur(); render(); scrollTo(0, 0); loadBig(); } });
 
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullBought(); });
 if (window.firebase) start(); else { mode = 'offline'; render(); }
 </script>
 </body>
