@@ -119,6 +119,29 @@ dialog.box{width:min(420px,calc(100vw - 32px));border-radius:22px;padding:20px;m
 .toast{position:fixed;left:50%;bottom:calc(160px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:20px;z-index:20;max-width:calc(100vw - 40px);width:max-content;opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
 .login{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:32px 24px;max-width:420px;margin:0 auto}.login .btn{width:100%;flex:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.topl{display:flex;flex-direction:column;gap:18px}.top{display:flex;flex-direction:column;gap:18px}
+.plist{display:flex;flex-direction:column;gap:18px}.psec{display:flex;flex-direction:column;gap:8px}.ptop{display:flex;flex-direction:column;gap:18px}
+.plan{display:flex;flex-direction:column;gap:18px}.ed2,.ed2>section{display:flex;flex-direction:column;gap:18px}
+@media (min-width:900px) and (min-height:540px){
+.nav{right:auto;top:0;width:calc(96px + env(safe-area-inset-left));padding:0 0 0 env(safe-area-inset-left);border-radius:0 26px 26px 0}
+.nav div{height:100%;display:flex;flex-direction:column;justify-content:center;gap:22px}
+.nav a{min-height:72px;justify-content:center;font-size:15px}.nav a svg{width:30px;height:30px}
+.wrap,.wrap.bar{max-width:1240px;margin:0 auto 0 calc(96px + env(safe-area-inset-left));padding:24px 32px 40px}
+.wrap:not(:has(~.nav)){margin:0 auto;max-width:760px}
+.nb{display:none}.hero{padding-right:210px;min-height:104px}.herobowl{right:56px;top:-34px;width:200px;height:200px}.top.two .herobowl{right:0}.psec>.row{min-height:44px}.hero h1{font-size:38px}
+.topl .search{width:calc(100% - 270px)}.top.two .search{width:calc(100% - 214px)}.top.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+.grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}.rcard .pic{height:140px}.rcard .pic svg{width:124px;height:124px}.rcard h3{font-size:17px}
+.wrap.panes{display:grid;gap:0;padding:0;height:100dvh;overflow:hidden;max-width:none;margin-right:0}
+.panes.rec{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}.panes.tech{grid-template-columns:minmax(340px,40fr) minmax(0,60fr)}
+.pane{overflow-y:auto;overscroll-behavior:contain;padding:24px 28px 40px;display:flex;flex-direction:column;gap:16px;min-width:0}.pane>*{flex:none}
+.pane+.pane{background:#F5ECDC}.pane .photo{margin:0;height:230px;border-radius:24px}.pane .photo .pic svg{width:220px;height:220px;margin:0}
+.steps h2{font-size:26px}.steps .check .n{font-size:19px;line-height:1.6}.steps .check input{width:26px;height:26px;margin-top:3px}.steps a{font-size:16px}
+.tech .topic .in{padding-left:72px}.tech .topic a[aria-current]{color:var(--clay-d);font-weight:600}
+.ptop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:20px}.stat{padding:8px 4px}
+.plist{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.9fr);gap:20px;align-items:start}.plist .pan{grid-template-columns:minmax(0,1fr)}.p-season .pan{grid-template-columns:repeat(2,minmax(0,1fr))}.p-other,.plist>.dash,.plist>.empty{grid-column:1/-1}.p-other .pan{grid-template-columns:repeat(4,minmax(0,1fr))}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:start}
+dialog.full{max-width:1040px}.dbody{padding:20px 28px 60px}.ed2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.toast{bottom:32px}}
 </style>
 </head>
 <body>
@@ -146,6 +169,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clean = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+const WIDE = matchMedia('(min-width: 900px) and (min-height: 540px)');
+const W = () => WIDE.matches;
 const key = (s) => clean(s).toLowerCase();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const docId = (name) => encodeURIComponent(clean(name)).replace(/\./g, '%2E');
@@ -289,7 +314,7 @@ async function enter() {
 }
 function listen() {
   const waiting = new Set(['recipes', 'techniques', 'ingredients', 'favs', 'pantry', 'notes', 'plan', 'topics']);
-  const got1 = (k) => { waiting.delete(k); index(); if (!waiting.size) { mode = 'ready'; render(); } };
+  const got1 = (k) => { waiting.delete(k); index(); if (!waiting.size) { if (mode !== 'ready') syncTopic(); mode = 'ready'; render(); } };
   const bad = (e) => { console.error(e); mode = e.code === 'permission-denied' ? 'denied' : 'offline'; render(); };
   const list = (ref, k) => stops.push(ref.onSnapshot((s) => { D[k] = s.docs.map((d) => ({ ...d.data(), id: d.id })); got1(k); }, bad));
   list(col('recipes'), 'recipes'); list(col('techniques'), 'techniques'); list(col('ingredients'), 'ingredients'); list(mine().collection('plan'), 'plan');
@@ -363,11 +388,11 @@ function render() {
   const h = decodeURIComponent(location.hash || '#/'); const el = app();
   if (mode !== 'ready') { el.innerHTML = gate(); return; }
   const a = document.activeElement, keep = a && a.id && el.contains(a) && 'selectionStart' in a ? [a.id, a.selectionStart] : null;
-  const y = scrollY; let m, html;
+  const y = scrollY, panes = {}; $$('[data-scroll]', el).forEach((x) => { panes[x.dataset.scroll] = x.scrollTop; }); let m, html;
   if ((m = h.match(/^#\/r\/(.+)$/))) html = vRecipe(recipe(m[1]));
-  else if ((m = h.match(/^#\/t\/(.+)$/))) html = vTech(D.techniques.find((t) => t.id === m[1]));
-  else if (h.startsWith('#/tech')) html = vTechs(); else if (h.startsWith('#/pantry')) html = vPantry(); else if (h.startsWith('#/plan')) html = vPlan(); else html = vHome();
-  el.innerHTML = html; scrollTo(0, y);
+  else if ((m = h.match(/^#\/t\/(.+)$/))) html = W() ? vTechWide(D.techniques.find((t) => t.id === m[1]), true) : vTech(D.techniques.find((t) => t.id === m[1]));
+  else if (h.startsWith('#/tech')) html = W() ? vTechWide() : vTechs(); else if (h.startsWith('#/pantry')) html = vPantry(); else if (h.startsWith('#/plan')) html = vPlan(); else html = vHome();
+  el.innerHTML = html; scrollTo(0, y); $$('[data-scroll]', el).forEach((x) => { x.scrollTop = panes[x.dataset.scroll] || 0; });
   loadBig(); if (keep) { const i = document.getElementById(keep[0]); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(keep[1], keep[1]); } catch (e) { /* บางชนิดตั้งไม่ได้ */ } } }
 }
 function gate() {
@@ -394,9 +419,9 @@ const mealCard = (p, extra = '') => { const r = recipe(p.recipeId), n = r.ingred
 function vHome() {
   const t = activePlan().filter((p) => p.date === iso());
   return `<main class="wrap"><header class="row between"><span class="brand">Mind Recipe</span>${avatar()}</header>
-  <div class="hero"><svg class="herobowl" viewBox="0 0 200 200" aria-hidden="true">${ART.soup[1]}</svg><p class="script">อร่อยง่าย ๆ</p><h1>วันนี้<br>ทำอะไรดี</h1></div>
-  ${searchBox('q', ui.q, 'ค้นหาสูตรหรือวัตถุดิบ')}
-  ${t.length ? `<section class="today"><div class="row between"><h2>วันนี้ทำ</h2><span>${dayText(iso()).replace('วันนี้ ', '')}</span></div>${t.map((p) => mealCard(p)).join('')}</section>` : ''}
+  <div class="top${t.length ? ' two' : ''}"><div class="topl"><div class="hero"><svg class="herobowl" viewBox="0 0 200 200" aria-hidden="true">${ART.soup[1]}</svg><p class="script">อร่อยง่าย ๆ</p><h1>วันนี้<br class="nb">ทำอะไรดี</h1></div>
+  ${searchBox('q', ui.q, 'ค้นหาสูตรหรือวัตถุดิบ')}</div>
+  ${t.length ? `<section class="today"><div class="row between"><h2>วันนี้ทำ</h2><span>${dayText(iso()).replace('วันนี้ ', '')}</span></div>${t.map((p) => mealCard(p)).join('')}</section>` : ''}</div>
   ${tabs(0, 'newRecipe', '+ เพิ่มสูตร')}
   <div class="chips">${[['all', 'ทั้งหมด'], ['fav', 'โปรด'], ['can', 'ของครบ ทำได้เลย']].map(([k, n]) => `<button type="button" class="chip" data-a="filter" data-k="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div>
   <div id="list">${homeList()}</div></main>${nav('#/')}`;
@@ -407,6 +432,10 @@ function vRecipe(r) {
   const k = 'r' + r.id, tick = (i) => (ui.ticks[k + i] ? 'checked' : ''), fav = !!D.favs[r.id], pl = activePlan().filter((p) => p.recipeId === r.id && p.date >= iso());
   const ing = r.ingredients.map((g, i) => `<label class="check"><input type="checkbox" data-tick="${esc(k)}i${i}" ${tick('i' + i)}><span class="n">${g.names.map(esc).join(' หรือ ')}</span>${g.optional ? '<span class="tag g">ไม่ใส่ก็ได้</span>' : !stock.size || g.names.some(got) ? '' : '<span class="tag">ขาด</span>'}<span class="amt">${esc(clean(g.amount + ' ' + g.unit))}</span></label>`).join('');
   const st = r.steps.map((s, i) => { const t = D.techniques.find((x) => x.id === s.tech); return `<div style="border-bottom:1px solid var(--line)"><label class="check" style="align-items:flex-start;border:0;padding:12px 0"><input type="checkbox" data-tick="${esc(k)}s${i}" ${tick('s' + i)}><span class="n"><strong style="font-family:var(--serif);color:var(--clay-d)">${i + 1}.</strong> ${esc(s.text)}</span></label>${t ? `<a href="#/t/${encodeURIComponent(t.id)}" style="display:inline-flex;align-items:center;min-height:44px;margin:-8px 0 4px 34px;font-weight:500">เทคนิค: ${esc(t.title)}</a>` : ''}</div>`; }).join('');
+  const meta = [r.servings && r.servings + ' ที่', r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ');
+  if (W()) return `<main class="wrap panes rec"><section class="pane" data-scroll="ing-${esc(r.id)}"><div class="photo"><div class="pic" id="bigpic" data-id="${esc(r.id)}">${pic(r)}</div><button type="button" class="round l" data-a="back" aria-label="กลับ">${ic('back')}</button><button type="button" class="round r" data-a="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="สูตรโปรด"><svg width="22" height="22" viewBox="0 0 24 24" fill="${fav ? '#B94F29' : 'none'}" stroke="#B94F29" stroke-width="2" aria-hidden="true">${IC.heart}</svg></button></div>
+    <div><h1>${esc(r.title)}</h1><p class="mute">${meta}</p>${pl.length ? `<p class="clay">อยู่ในแผน ${pl.map((p) => dayText(p.date)).join(', ')}</p>` : ''}</div><div class="row"><button type="button" class="btn" data-a="addPlan" data-id="${esc(r.id)}">เพิ่มในเมนูที่จะทำ</button><button type="button" class="btn alt" style="flex:none" data-a="editRecipe" data-id="${esc(r.id)}">แก้ไข</button></div><div><h2>วัตถุดิบ</h2>${ing}</div></section>
+    <section class="pane steps" data-scroll="step-${esc(r.id)}">${r.description ? `<p>${esc(r.description)}</p>` : ''}<h2>ขั้นตอน</h2><div>${st || '<p class="empty">ยังไม่ได้ใส่ขั้นตอน</p>'}</div></section></main>${nav('#/')}`;
   return `<main class="wrap" style="padding-bottom:130px"><div class="photo"><div class="pic" id="bigpic" data-id="${esc(r.id)}">${pic(r)}</div><button type="button" class="round l" data-a="back" aria-label="กลับ">${ic('back')}</button><button type="button" class="round r" data-a="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="สูตรโปรด"><svg width="22" height="22" viewBox="0 0 24 24" fill="${fav ? '#B94F29' : 'none'}" stroke="#B94F29" stroke-width="2" aria-hidden="true">${IC.heart}</svg></button></div>
   <div class="sheet"><div class="row between" style="align-items:flex-start"><h1>${esc(r.title)}</h1><button type="button" class="pill" data-a="editRecipe" data-id="${esc(r.id)}">แก้ไข</button></div>
   <p class="mute">${[r.servings && r.servings + ' ที่', r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ')}</p>${r.description ? `<p>${esc(r.description)}</p>` : ''}${pl.length ? `<p class="clay">อยู่ในแผน ${pl.map((p) => dayText(p.date)).join(', ')}</p>` : ''}
@@ -415,23 +444,30 @@ function vRecipe(r) {
   <div class="act"><div><button type="button" class="btn" data-a="addPlan" data-id="${esc(r.id)}">เพิ่มในเมนูที่จะทำ</button></div></div>`;
 }
 function topicList() {
+  const sel = W() && decodeURIComponent(location.hash).startsWith('#/t/') ? decodeURIComponent(location.hash).slice(4) : '';
   const q = key(ui.tq), all = [...new Set([...D.topics, ...D.techniques.map((t) => t.topic)])];
   const out = all.map((name, i) => {
     const l = D.techniques.filter((t) => t.topic === name && (!q || key(t.title + ' ' + name).includes(q))).sort(byTitle); if (q && !l.length) return '';
     const o = q || ui.open === name, [c, svg] = TOPIC_LOOK[i % 5];
-    return `<section class="topic"><button type="button" data-a="topic" data-k="${esc(name)}" aria-expanded="${!!o}"><span class="ico" style="background:${c}"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px;stroke-width:1.800" aria-hidden="true">${svg}</svg></span><span class="t"><strong>${esc(name)}</strong><span class="sm mute">${l.length ? l.length + ' เทคนิค' : 'ยังไม่มีเทคนิค'}</span></span><span class="clay">${ic(o ? 'up' : 'down')}</span></button>${o ? `<div class="in">${l.map((t) => `<a href="#/t/${encodeURIComponent(t.id)}">${esc(t.title)}${ic('right', 'style="width:18px;height:18px"')}</a>`).join('')}${q ? '' : `<div class="more"><button type="button" class="link" data-a="newTech" data-k="${esc(name)}">+ เพิ่ม</button><button type="button" class="link" data-a="renameTopic" data-k="${esc(name)}">เปลี่ยนชื่อหัวข้อ</button></div>`}</div>` : ''}</section>`;
+    return `<section class="topic"><button type="button" data-a="topic" data-k="${esc(name)}" aria-expanded="${!!o}"><span class="ico" style="background:${c}"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px;stroke-width:1.800" aria-hidden="true">${svg}</svg></span><span class="t"><strong>${esc(name)}</strong><span class="sm mute">${l.length ? l.length + ' เทคนิค' : 'ยังไม่มีเทคนิค'}</span></span><span class="clay">${ic(o ? 'up' : 'down')}</span></button>${o ? `<div class="in">${l.map((t) => `<a href="#/t/${encodeURIComponent(t.id)}" ${t.id === sel ? 'aria-current="true"' : ''}>${esc(t.title)}${ic('right', 'style="width:18px;height:18px"')}</a>`).join('')}${q ? '' : `<div class="more"><button type="button" class="link" data-a="newTech" data-k="${esc(name)}">+ เพิ่ม</button><button type="button" class="link" data-a="renameTopic" data-k="${esc(name)}">เปลี่ยนชื่อหัวข้อ</button></div>`}</div>` : ''}</section>`;
   }).join('');
   return out || '<p class="empty">ไม่เจอเทคนิคนี้</p>';
 }
 const vTechs = () => `<main class="wrap">${head('เทคนิค', 'ใช้ร่วมกันสองคน บันทึกผลแยกกัน')}${tabs(1, 'newTech', '+ เพิ่มเทคนิค')}${searchBox('tq', ui.tq, 'ค้นหาเทคนิค')}<div id="list" style="display:flex;flex-direction:column;gap:10px">${topicList()}</div></main>${nav('#/')}`;
+function vTechWide(t, asked) {
+  const right = t ? techBody(t) : `<p class="empty" style="padding-top:28vh">${asked ? 'ไม่เจอเทคนิคนี้ อาจถูกลบไปแล้ว' : 'แตะหัวข้อทางซ้าย แล้วเลือกเทคนิคที่จะดู'}</p>`;
+  return `<main class="wrap panes tech"><section class="pane" data-scroll="topics">${head('เทคนิค', 'ใช้ร่วมกันสองคน บันทึกผลแยกกัน')}${tabs(1, 'newTech', '+ เพิ่มเทคนิค')}${searchBox('tq', ui.tq, 'ค้นหาเทคนิค')}<div id="list" style="display:flex;flex-direction:column;gap:10px">${topicList()}</div></section><section class="pane" data-scroll="tech-${esc(t ? t.id : '')}">${right}</section></main>${nav('#/')}`;
+}
 function vTech(t) {
-  if (!t) return gone('ไม่เจอเทคนิคนี้ อาจถูกลบไปแล้ว');
+  return t ? `<main class="wrap">${techBody(t)}</main>${nav('#/')}` : gone('ไม่เจอเทคนิคนี้ อาจถูกลบไปแล้ว');
+}
+function techBody(t) {
   const n = D.notes[t.id] || {}, uses = D.recipes.filter((r) => r.steps.some((s) => s.tech === t.id)).sort(byTitle);
   const table = t.kind === 'table' ? `<div><table><thead><tr><th scope="col" style="width:36%">เนื้อ</th><th scope="col" style="width:23%">ปลอดภัย</th><th scope="col" style="width:18%">พัก</th><th scope="col">ที่ชอบ</th></tr></thead><tbody>${t.rows.map((r) => `<tr><th scope="row">${esc(r.name)}<div class="sm mute">${esc(r.sub)}</div></th><td class="big">${esc(r.temp || '–')}</td><td>${esc(r.rest || '–')}</td><td><input type="text" id="like-${esc(r.id)}" data-like="${esc(r.id)}" data-id="${esc(t.id)}" value="${esc((n.likes || {})[r.id])}" aria-label="อุณหภูมิที่ชอบ ${esc(r.name)}" placeholder="°C"></td></tr>`).join('')}</tbody></table></div>` : `<section class="card"><dl>${t.fields.map((f) => `<div><dt>${esc(f.k)}</dt><dd>${esc(f.v || 'รอใส่')}</dd></div>`).join('')}</dl></section>`;
-  return `<main class="wrap"><header style="display:flex;flex-direction:column;gap:10px"><div class="row between"><button type="button" class="round" data-a="back" aria-label="กลับ">${ic('back')}</button><button type="button" class="pill" data-a="editTech" data-id="${esc(t.id)}">แก้ไข</button></div><div><p class="clay">${esc(t.topic)}</p><h1>${esc(t.title)}</h1></div></header>
+  return `<header style="display:flex;flex-direction:column;gap:10px"><div class="row between">${W() ? `<p class="clay">${esc(t.topic)}</p>` : `<button type="button" class="round" data-a="back" aria-label="กลับ">${ic('back')}</button>`}<button type="button" class="pill" data-a="editTech" data-id="${esc(t.id)}">แก้ไข</button></div><div>${W() ? '' : `<p class="clay">${esc(t.topic)}</p>`}<h1>${esc(t.title)}</h1></div></header>
   ${table}${t.caution ? `<p class="warn">${esc(t.caution)}</p>` : ''}${t.kind === 'table' && !t.steps.length ? '' : `<section class="card"><h2>ขั้นตอน</h2>${t.steps.length ? t.steps.map((s, i) => `<p><strong style="font-family:var(--serif);color:var(--clay-d)">${i + 1}.</strong> ${esc(s)}</p>`).join('') : '<p class="mute">ยังไม่ได้ใส่</p>'}</section>`}
   <p class="sm mute">ที่มา: ${esc(t.source || 'ยังไม่ได้ใส่')}</p>${uses.length ? `<section class="card"><h2>สูตรที่ใช้เทคนิคนี้</h2>${uses.map((r) => `<a href="#/r/${encodeURIComponent(r.id)}" style="min-height:44px;display:flex;align-items:center">${esc(r.title)}</a>`).join('')}</section>` : ''}
-  <section class="card"><label class="f">บันทึกของฉัน<textarea id="technote" rows="3" data-note="${esc(t.id)}" placeholder="เช่น รอบนี้แห้งไป ลด 1°C">${esc(n.text)}</textarea></label></section></main>${nav('#/')}`;
+  <section class="card"><label class="f">บันทึกของฉัน<textarea id="technote" rows="3" data-note="${esc(t.id)}" placeholder="เช่น รอบนี้แห้งไป ลด 1°C">${esc(n.text)}</textarea></label></section>`;
 }
 const LABEL = { have: 'มี', low: 'ใกล้หมด', out: 'หมด', unset: 'ยังไม่ระบุ' };
 const allNames = () => [...new Set([...D.ingredients.map((i) => i.name), ...cat.keys(), ...stock.keys()].map(canon))].filter((n) => !ALWAYS.has(n));
@@ -440,21 +476,22 @@ function pantryList() {
   const exact = names.some((n) => key(n) === q) || alias.has(q);
   return Object.entries({ ...CATS, other: 'อื่น ๆ' }).map(([c, t]) => {
     const l = names.filter((n) => (CATS[cat.get(n)] ? cat.get(n) : 'other') === c); if (!l.length) return '';
-    return `<section style="display:flex;flex-direction:column;gap:8px"><div class="row between"><h2>${t}</h2>${l.some((n) => status(n) === 'unset') && !q ? `<button type="button" class="link" data-a="allHave" data-k="${c}">ที่เหลือมีหมด</button>` : ''}</div><div class="pan">${l.map((n) => `<button type="button" data-a="cycle" data-k="${esc(n)}"><span>${esc(n)}</span><span class="st ${status(n)}">${LABEL[status(n)]}</span></button>`).join('')}</div></section>`;
+    return `<section class="psec p-${c}"><div class="row between"><h2>${t}</h2>${l.some((n) => status(n) === 'unset') && !q ? `<button type="button" class="link" data-a="allHave" data-k="${c}">ที่เหลือมีหมด</button>` : ''}</div><div class="pan">${l.map((n) => `<button type="button" data-a="cycle" data-k="${esc(n)}"><span>${esc(n)}</span><span class="st ${status(n)}">${LABEL[status(n)]}</span></button>`).join('')}</div></section>`;
   }).join('') + (q && !exact ? `<button type="button" class="dash" data-a="addIng">+ เพิ่ม “${esc(clean(ui.pq))}”</button>` : '');
 }
 function vPantry() {
   const c = { have: 0, low: 0, out: 0 }; for (const n of allNames()) if (status(n) in c) c[status(n)]++;
-  return `<main class="wrap">${head('ในครัว', 'แตะเพื่อเปลี่ยน มี / ใกล้หมด / หมด')}<div class="stat"><div><b>${c.have}</b>มี</div><div><b>${c.low}</b>ใกล้หมด</div><div><b>${c.out}</b>หมด</div></div>${searchBox('pq', ui.pq, 'ค้นหาหรือเพิ่มวัตถุดิบ', 'plus')}<div id="list" style="display:flex;flex-direction:column;gap:18px">${pantryList() || '<p class="empty">ยังไม่มีวัตถุดิบ พิมพ์ชื่อด้านบนเพื่อเพิ่ม</p>'}</div></main>${nav('#/pantry')}`;
+  return `<main class="wrap">${head('ในครัว', 'แตะเพื่อเปลี่ยน มี / ใกล้หมด / หมด')}<div class="ptop"><div class="stat"><div><b>${c.have}</b>มี</div><div><b>${c.low}</b>ใกล้หมด</div><div><b>${c.out}</b>หมด</div></div>${searchBox('pq', ui.pq, 'ค้นหาหรือเพิ่มวัตถุดิบ', 'plus')}</div><div id="list" class="plist">${pantryList() || '<p class="empty">ยังไม่มีวัตถุดิบ พิมพ์ชื่อด้านบนเพื่อเพิ่ม</p>'}</div></main>${nav('#/pantry')}`;
 }
 function vPlan() {
   const ps = activePlan(), s = shopping(), n = picked().length;
   const item = (i, on, a) => `<label class="check"><input type="checkbox" data-buy="${a}" data-k="${esc(i.name)}" ${on ? 'checked' : ''}><span class="n" style="color:inherit">${esc(i.name)}</span><span class="amt" style="font-size:14px">${esc(i.amount)}</span></label>`;
   const ch = s.choices.map(({ p, r, g, n: cur }) => `<div style="padding:8px 0"><p class="mute" style="font-size:14px;margin-bottom:6px">${esc(r.title)} ใช้อะไร</p><div class="chips">${g.names.map((x) => `<button type="button" class="chip" style="padding:0 12px" data-a="choose" data-id="${esc(p.id)}" data-k="${esc(x)}" data-all="${esc(JSON.stringify(g.names))}" aria-pressed="${canon(x) === cur}">${esc(x)}</button>`).join('')}</div></div>`).join('');
+  const acts = `<button type="button" class="btn alt" data-a="bought">ซื้อแล้ว เข้าครัว</button><button type="button" class="btn" data-a="copy">คัดลอก ${n} อย่าง</button>`;
   return `<main class="wrap ${n ? 'bar' : ''}">${head('จะทำ', ps.length ? `เลือกไว้ ${ps.length} เมนู` : 'ยังไม่ได้เลือกเมนู')}
-  <section style="display:flex;flex-direction:column;gap:10px">${ps.map((p) => `<div class="meal" style="padding:0">${mealCard(p, `<span class="sm clay">${dayText(p.date)}</span>`)}<button type="button" class="x" data-a="planMenu" data-id="${esc(p.id)}" aria-label="จัดการ ${esc(recipe(p.recipeId).title)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.010M12 12v.010M12 19v.010" stroke-width="3.500"/></svg></button></div>`).join('')}<a class="dash" href="#/">+ เลือกเมนู</a></section>
-  ${ps.length ? `<section class="card" style="gap:0"><div class="row between"><h2>ของที่ขาด</h2><span class="sm mute">เอาติ๊กออกถ้าไม่ซื้อ</span></div>${ch}${s.need.map((i) => item(i, !ui.skip[i.name], 'skip')).join('') || '<p class="empty">ของครบแล้ว ไม่ต้องซื้ออะไร</p>'}${s.low.length ? `<p class="mute" style="padding:14px 0 2px;font-size:14px">ใกล้หมด ติ๊กถ้าจะซื้อเพิ่ม</p>${s.low.map((i) => item(i, !!ui.take[i.name], 'take')).join('')}` : ''}</section>` : ''}</main>
-  ${n ? `<div class="act up"><div><button type="button" class="btn alt" data-a="bought">ซื้อแล้ว เข้าครัว</button><button type="button" class="btn" data-a="copy">คัดลอก ${n} อย่าง</button></div></div>` : ''}${nav('#/plan')}`;
+  <div class="plan"><section style="display:flex;flex-direction:column;gap:10px">${ps.map((p) => `<div class="meal" style="padding:0">${mealCard(p, `<span class="sm clay">${dayText(p.date)}</span>`)}<button type="button" class="x" data-a="planMenu" data-id="${esc(p.id)}" aria-label="จัดการ ${esc(recipe(p.recipeId).title)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.010M12 12v.010M12 19v.010" stroke-width="3.500"/></svg></button></div>`).join('')}<a class="dash" href="#/">+ เลือกเมนู</a></section>
+  ${ps.length ? `<section class="card" style="gap:0"><div class="row between"><h2>ของที่ขาด</h2><span class="sm mute">เอาติ๊กออกถ้าไม่ซื้อ</span></div>${ch}${s.need.map((i) => item(i, !ui.skip[i.name], 'skip')).join('') || '<p class="empty">ของครบแล้ว ไม่ต้องซื้ออะไร</p>'}${s.low.length ? `<p class="mute" style="padding:14px 0 2px;font-size:14px">ใกล้หมด ติ๊กถ้าจะซื้อเพิ่ม</p>${s.low.map((i) => item(i, !!ui.take[i.name], 'take')).join('')}` : ''}${W() && n ? `<div class="row" style="margin-top:16px">${acts}</div>` : ''}</section>` : ''}</div></main>
+  ${n && !W() ? `<div class="act up"><div>${acts}</div></div>` : ''}${nav('#/plan')}`;
 }
 
 /* ---------- ฟอร์มสูตร ---------- */
@@ -491,8 +528,8 @@ function editRecipe(id) {
     <div class="row"><div class="pic" data-prev style="width:96px;height:96px;border-radius:18px;overflow:hidden;flex:none;background:${r ? picBg(r) : '#E9D9B9'}">${r ? pic(r) : art('').svg}</div><div style="display:flex;flex-direction:column;align-items:flex-start"><label class="pill" style="display:flex;align-items:center;cursor:pointer">เลือกรูป<input type="file" accept="image/*" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label><button type="button" class="link" data-nophoto ${r && r.thumb ? '' : 'hidden'}>เอารูปออก</button></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">กี่ที่<input name="servings" inputmode="decimal" value="${esc(r && r.servings)}"></label><label class="f">เวลาทำ (นาที)<input name="minutes" inputmode="numeric" value="${esc(r && r.minutes)}"></label></div>
     <label class="f">คำอธิบาย<textarea name="description" rows="2">${esc(r && r.description)}</textarea></label>
-    <h2>วัตถุดิบ</h2><div data-ings style="display:flex;flex-direction:column;gap:10px">${(r ? r.ingredients : [undefined]).map((g) => ingRow(g)).join('')}</div><button type="button" class="dash" data-adding>+ เพิ่มวัตถุดิบ</button>
-    <h2>ขั้นตอน</h2><div data-steps style="display:flex;flex-direction:column;gap:10px">${(r && r.steps.length ? r.steps : [undefined]).map((s) => stepRow(s)).join('')}</div><button type="button" class="dash" data-addstep>+ เพิ่มขั้นตอน</button>
+    <div class="ed2"><section><h2>วัตถุดิบ</h2><div data-ings style="display:flex;flex-direction:column;gap:10px">${(r ? r.ingredients : [undefined]).map((g) => ingRow(g)).join('')}</div><button type="button" class="dash" data-adding>+ เพิ่มวัตถุดิบ</button></section>
+    <section><h2>ขั้นตอน</h2><div data-steps style="display:flex;flex-direction:column;gap:10px">${(r && r.steps.length ? r.steps : [undefined]).map((s) => stepRow(s)).join('')}</div><button type="button" class="dash" data-addstep>+ เพิ่มขั้นตอน</button></section></div>
     ${r ? '<button type="button" class="link" data-del>ลบสูตรนี้</button>' : ''}`, async (d) => {
     const v = (n) => clean($(`[name=${n}]`, d).value), title = v('title');
     if (!title) { toast('ใส่ชื่อสูตรก่อน'); $('[name=title]', d).focus(); return false; }
@@ -637,7 +674,9 @@ document.addEventListener('change', (e) => {
   if (x.buy === 'skip') { ui.skip[x.k] = !e.target.checked; render(); } if (x.buy === 'take') { ui.take[x.k] = e.target.checked; render(); }
   if (x.note) put('notes', x.note, { text: e.target.value.trim() }); if (x.like) put('notes', x.id, { likes: { [x.like]: clean(e.target.value) } });
 });
-addEventListener('hashchange', () => { ui.moved = true; if (mode === 'ready') { if (document.activeElement) document.activeElement.blur(); render(); scrollTo(0, 0); loadBig(); } });
+function syncTopic() { const m = decodeURIComponent(location.hash).match(/^#\/t\/(.+)$/), t = m && D.techniques.find((x) => x.id === m[1]); if (t) ui.open = t.topic; }
+WIDE.addEventListener('change', () => { if (mode === 'ready') render(); });
+addEventListener('hashchange', () => { ui.moved = true; syncTopic(); if (mode === 'ready') { if (document.activeElement) document.activeElement.blur(); render(); scrollTo(0, 0); loadBig(); } });
 
 if (window.firebase) start(); else { mode = 'offline'; render(); }
 </script>
