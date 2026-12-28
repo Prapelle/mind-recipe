@@ -562,6 +562,47 @@ const ingRow = (g = { category: 'meat', names: [''], amount: '', unit: '' }, kin
   <div class="g3"><input class="in1" data-amt value="${esc(g.amount)}" placeholder="ปริมาณ" aria-label="ปริมาณ"><input class="in1" data-unit list="unitNames" value="${esc(g.unit)}" placeholder="หน่วย" aria-label="หน่วย"><select class="in1" data-cat aria-label="หมวด">${KIND_CATS[kind].map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${CATS[k]}</option>`).join('')}</select></div>
   <div class="row between"><button type="button" class="link" data-or>+ หรือ</button><label class="opt"><input type="checkbox" class="cb" data-opt ${g.optional ? 'checked' : ''}>ไม่ใส่ก็ได้</label></div></div>` };
 const stepRow = (s = { text: '', tech: '' }) => `<div class="irow" data-step><div class="row" style="align-items:flex-start;gap:4px"><textarea class="in1" rows="2" placeholder="ทำอะไร" aria-label="ขั้นตอน">${esc(s.text)}</textarea><button type="button" class="x" data-rm aria-label="ลบขั้นตอนนี้">${ic('x')}</button></div>${D.techniques.length ? `<select class="in1" aria-label="ลิงก์เทคนิค"><option value="">ไม่ลิงก์เทคนิค</option>${[...D.techniques].sort(byTitle).map((t) => `<option value="${esc(t.id)}" ${s.tech === t.id ? 'selected' : ''}>เทคนิค: ${esc(t.title)}</option>`).join('')}</select>` : ''}</div>`;
+/* ---------- ครอบรูป (สัดส่วน 4:3) ---------- */
+function cropPhoto(src) {
+  return new Promise((done) => {
+    const d = document.createElement('dialog'); d.className = 'box';
+    d.innerHTML = `<h2>ครอบรูป</h2><p class="sm mute" style="margin:4px 0 12px">ลากเพื่อเลื่อน · เลื่อนแถบเพื่อซูม ส่วนที่เห็นในกรอบคือส่วนที่จะใช้เป็นรูปสูตร</p>
+      <div data-frame style="position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:14px;background:#2A261F;touch-action:none;cursor:grab"><img data-img alt="" draggable="false" style="position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none"></div>
+      <input type="range" data-zoom min="1" max="4" step="0.01" value="1" aria-label="ซูม" style="width:100%;margin:14px 0 4px">
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><button type="button" class="btn" data-ok>ใช้รูปนี้</button><button type="button" class="btn alt" data-no>ยกเลิก</button></div>`;
+    let out = null, iw = 0, ih = 0, W = 0, H = 0, s0 = 1, zoom = 1, ox = 0, oy = 0;
+    const frame = $('[data-frame]', d), img = $('[data-img]', d), slider = $('[data-zoom]', d);
+    const sc = () => s0 * zoom;
+    const paint = () => { const k = sc(); ox = Math.min(0, Math.max(W - iw * k, ox)); oy = Math.min(0, Math.max(H - ih * k, oy)); img.style.transform = `translate(${ox}px,${oy}px) scale(${k})`; };
+    const setZoom = (z) => { z = Math.min(4, Math.max(1, z)); const cx = (W / 2 - ox) / sc(), cy = (H / 2 - oy) / sc(); zoom = z; ox = W / 2 - cx * sc(); oy = H / 2 - cy * sc(); slider.value = z; paint(); };
+    const ptr = new Map(); let d0 = 0, z0 = 1;
+    frame.addEventListener('pointerdown', (e) => { frame.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptr.size === 2) { const [a, b] = [...ptr.values()]; d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; z0 = zoom; } frame.style.cursor = 'grabbing'; });
+    frame.addEventListener('pointermove', (e) => {
+      const p = ptr.get(e.pointerId); if (!p) return;
+      if (ptr.size === 1) { ox += e.clientX - p.x; oy += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; paint(); }
+      else { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptr.values()]; setZoom(z0 * Math.hypot(a.x - b.x, a.y - b.y) / d0); }
+    });
+    const up = (e) => { ptr.delete(e.pointerId); frame.style.cursor = 'grab'; };
+    frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up);
+    frame.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.08 : 0.92)); }, { passive: false });
+    slider.addEventListener('input', () => setZoom(+slider.value));
+    const make = (w, q) => { const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * H / W); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); const k = sc(); x.drawImage(img, -ox / k, -oy / k, W / k, H / k, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+    d.addEventListener('click', (e) => {
+      if ($('[data-ok]', d).contains(e.target)) {
+        let big = make(1200, 0.8); for (const [m, q] of [[1000, 0.7], [800, 0.6], [600, 0.5]]) if (big.length > 600000) big = make(m, q);
+        let thumb = make(400, 0.7); if (thumb.length > 60000) thumb = make(300, 0.55);
+        out = { big, thumb }; d.close();
+      } else if ($('[data-no]', d).contains(e.target)) d.close();
+    });
+    d.addEventListener('close', () => { rescue(d); d.remove(); done(out); });
+    document.body.append(d); d.showModal();
+    img.src = src;
+    img.decode().then(() => {
+      W = frame.clientWidth; H = frame.clientHeight; iw = img.naturalWidth; ih = img.naturalHeight;
+      s0 = Math.max(W / iw, H / ih); ox = (W - iw * s0) / 2; oy = (H - ih * s0) / 2; paint();
+    }).catch(() => { d.close(); toast('เปิดรูปนี้ไม่ได้ ลองรูปแบบ JPG หรือ PNG'); });
+  });
+}
 async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -579,7 +620,7 @@ function editRecipe(id) {
     ${r ? '' : '<button type="button" class="dash" data-paste>📋 วางข้อความสูตร</button>'}
     <label class="f">ประเภท<select name="rkind"><option value="food" ${kind0 === 'food' ? 'selected' : ''}>อาหาร</option><option value="drink" ${kind0 === 'drink' ? 'selected' : ''}>เครื่องดื่ม</option></select></label>
     <label class="f">ชื่อสูตร<input name="title" value="${esc(r && r.title)}" maxlength="120"></label>
-    <div class="row"><div class="pic" data-prev style="width:96px;height:96px;border-radius:18px;overflow:hidden;flex:none;background:${r ? picBg(r) : '#E9D9B9'}">${r ? pic(r) : art('').svg}</div><div style="display:flex;flex-direction:column;align-items:flex-start"><label class="pill" style="display:flex;align-items:center;cursor:pointer">เลือกรูป<input type="file" accept="image/*" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label><button type="button" class="link" data-nophoto ${r && r.thumb ? '' : 'hidden'}>เอารูปออก</button></div></div>
+    <div class="row"><div class="pic" data-prev style="width:96px;height:96px;border-radius:18px;overflow:hidden;flex:none;background:${r ? picBg(r) : '#E9D9B9'}">${r ? pic(r) : art('').svg}</div><div style="display:flex;flex-direction:column;align-items:flex-start"><label class="pill" style="display:flex;align-items:center;cursor:pointer">เลือกรูป<input type="file" accept="image/*" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label><button type="button" class="link" data-recrop ${r && r.thumb ? '' : 'hidden'}>ครอบรูป</button><button type="button" class="link" data-nophoto ${r && r.thumb ? '' : 'hidden'}>เอารูปออก</button></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">กี่ที่<input name="servings" inputmode="decimal" value="${esc(r && r.servings)}"></label><label class="f">เวลาทำ (นาที)<input name="minutes" inputmode="numeric" value="${esc(r && r.minutes)}"></label></div>
     <label class="f">คำอธิบาย<textarea name="description" rows="2">${esc(r && r.description)}</textarea></label>
     <div class="ed2"><section><h2>วัตถุดิบ</h2><div data-ings style="display:flex;flex-direction:column;gap:10px">${(r ? r.ingredients : [undefined]).map((g) => ingRow(g, kind0)).join('')}</div><button type="button" class="dash" data-adding>+ เพิ่มวัตถุดิบ</button></section>
@@ -612,12 +653,13 @@ function editRecipe(id) {
     else if ('or' in b.dataset) { const n = $('[data-names]', b.closest('.irow')); n.insertAdjacentHTML('beforeend', nameInput('', false)); $('.row:last-child input', n).focus(); }
     else if ('adding' in b.dataset) { const c = $('[data-ings]', d), last = $('[data-ing]:last-child [data-cat]', c); c.insertAdjacentHTML('beforeend', ingRow({ category: last ? last.value : KIND_CATS[$('[name=rkind]', d).value][0], names: [''], amount: '', unit: '' }, $('[name=rkind]', d).value)); $('[data-ing]:last-child [data-n]', c).focus(); }
     else if ('addstep' in b.dataset) { const c = $('[data-steps]', d); c.insertAdjacentHTML('beforeend', stepRow()); $('[data-step]:last-child textarea', c).focus(); }
-    else if ('nophoto' in b.dataset) { photo = null; $('[data-prev]', d).innerHTML = art($('[name=title]', d).value).svg; b.hidden = true; mark(); }
+    else if ('nophoto' in b.dataset) { photo = null; $('[data-prev]', d).innerHTML = art($('[name=title]', d).value, $('[name=rkind]', d).value === 'drink').svg; b.hidden = true; $('[data-recrop]', d).hidden = true; mark(); }
+    else if ('recrop' in b.dataset) { let src = photo ? photo.big : null; try { if (!src && r) { src = big[r.id] || (await col('photos').doc(r.id).get()).data().data; big[r.id] = src; } } catch (x) { src = null; } if (!src) toast('ไม่พบรูปต้นฉบับ'); else { const res = await cropPhoto(src); if (res) { photo = res; $('[data-prev]', d).innerHTML = `<img src="${photo.thumb}" alt="">`; mark(); } } }
     else if ('del' in b.dataset && await sure(`ลบ “${r.title}” ไหม`, 'สูตรนี้ใช้ร่วมกัน ลบแล้วหายจากทั้งสองคน และกู้คืนไม่ได้', 'ลบสูตร')) { const x = db.batch(); x.delete(col('recipes').doc(r.id)); x.delete(col('photos').doc(r.id)); x.commit().catch(fail); d.close(); location.hash = '#/'; toast('ลบแล้ว'); }
   });
   d.addEventListener('change', async (e) => {
     if (e.target.name === 'rkind') retag(d, e.target.value === 'drink' ? 'drink' : 'food');
-    if ('photo' in e.target.dataset && e.target.files[0]) { try { photo = await shrink(e.target.files[0]); $('[data-prev]', d).innerHTML = `<img src="${photo.thumb}" alt="">`; $('[data-nophoto]', d).hidden = false; } catch (x) { toast('เปิดรูปนี้ไม่ได้ ลองรูปแบบ JPG หรือ PNG'); } }
+    if ('photo' in e.target.dataset && e.target.files[0]) { const u = URL.createObjectURL(e.target.files[0]); e.target.value = ''; try { const res = await cropPhoto(u); if (res) { photo = res; $('[data-prev]', d).innerHTML = `<img src="${photo.thumb}" alt="">`; $('[data-nophoto]', d).hidden = false; $('[data-recrop]', d).hidden = false; d.markDirty(); } } finally { URL.revokeObjectURL(u); } }
     if ('n' in e.target.dataset) { const c = cat.get(canon(e.target.value)); if (KIND_CATS[$('[name=rkind]', d).value].includes(c) && alias.has(key(e.target.value))) $('[data-cat]', e.target.closest('.irow')).value = c; }
   });
 }
