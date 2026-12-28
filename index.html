@@ -159,7 +159,7 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "1069348141730",
   appId: "1:1069348141730:web:7a4a323687684bb7bdb5fb"
 };
-const CATS = { meat: 'เนื้อสัตว์', veg: 'ผัก', season: 'เครื่องปรุง' };
+const CATS = { meat: 'เนื้อสัตว์', veg: 'ผัก', season: 'เครื่องปรุง', base: 'ฐานเครื่องดื่ม', fruit: 'ผลไม้/สมุนไพร' };
 const TOPICS = ['ความสุกและอุณหภูมิ', 'ซูวี', 'หมักและดอง', 'น้ำซุปและซอส', 'หั่นและเตรียม'];
 const ALWAYS = new Set(['น้ำ', 'น้ำเปล่า']);
 const UNITS = ['กรัม', 'กิโลกรัม', 'มิลลิลิตร', 'ลิตร', 'ช้อนชา', 'ช้อนโต๊ะ', 'ถ้วยตวง', 'ลูก', 'หัว', 'กลีบ', 'ต้น', 'เม็ด', 'ชิ้น', 'ก้อน', 'ใบ', 'ฟอง'];
@@ -248,7 +248,7 @@ function sumAmounts(list) {
 /* ---------- ข้อมูล ---------- */
 let db, me = null, mode = 'loading', stops = [];
 const D = { recipes: [], techniques: [], ingredients: [], plan: [], favs: {}, pantry: {}, notes: {}, topics: TOPICS };
-const ui = { q: '', f: 'all', tq: '', open: '', tab: 'ing', ticks: {}, skip: {}, take: {}, pq: '' };
+const ui = { kind: (() => { try { return localStorage.getItem('mr_kind') === 'drink' ? 'drink' : 'food'; } catch (e) { return 'food'; } })(), q: '', f: 'all', tq: '', open: '', tab: 'ing', ticks: {}, skip: {}, take: {}, pq: '' };
 const col = (n) => db.collection(n);
 const mine = () => col('users').doc(me.uid);
 const DEL = () => firebase.firestore.FieldValue.delete();
@@ -266,6 +266,9 @@ const status = (n) => stock.get(canon(n)) || (ALWAYS.has(canon(n)) ? 'have' : 'u
 const got = (n) => ['have', 'low'].includes(status(n));
 const lacks = (r) => r.ingredients.filter((g) => !g.optional && !g.names.some(got));
 const recipe = (id) => D.recipes.find((r) => r.id === id);
+const kindOf = (r) => (r && r.kind === 'drink' ? 'drink' : 'food');
+const perText = (r) => (kindOf(r) === 'drink' ? ' แก้ว' : ' ที่');
+
 const byTitle = (a, b) => a.title.localeCompare(b.title, 'th');
 
 function activePlan() { return D.plan.filter((p) => recipe(p.recipeId)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); }
@@ -419,7 +422,7 @@ function syncMeals() {
     try { await lily('/api/shop/meals', { meals }); mem.set(slot, sig); } catch (e) { console.warn(e.message); }
   }, 1500);
 }
-const cart = () => picked().map((i) => ({ name: i.name, amount: i.amount, category: CATS[i.category] ? i.category : 'other', note: i.from || '' }));
+const cart = () => picked().map((i) => ({ name: i.name, amount: i.amount, category: ['meat', 'veg', 'season'].includes(i.category) ? i.category : 'other', note: i.from || '' }));
 
 /* ---------- หน้าจอ ---------- */
 const app = () => $('#app');
@@ -454,13 +457,13 @@ function gate() {
 
 function homeList() {
   const q = key(ui.q);
-  let l = D.recipes.filter((r) => !q || key(r.title).includes(q) || r.ingredients.some((g) => g.names.some((n) => key(canon(n)).includes(q) || key(n).includes(q))));
+  let l = D.recipes.filter((r) => kindOf(r) === ui.kind && (!q || key(r.title).includes(q) || r.ingredients.some((g) => g.names.some((n) => key(canon(n)).includes(q) || key(n).includes(q)))));
   if (ui.f === 'fav') l = l.filter((r) => D.favs[r.id]); if (ui.f === 'can') l = l.filter((r) => !lacks(r).length);
   l.sort((a, b) => (D.favs[b.id] ? 1 : 0) - (D.favs[a.id] ? 1 : 0) || byTitle(a, b));
-  if (!l.length) return `<p class="empty">${!D.recipes.length ? 'ยังไม่มีสูตร กด “+ เพิ่มสูตร” เพื่อเริ่ม' : q ? 'ไม่เจอสูตรนี้' : ui.f === 'fav' ? 'ยังไม่มีสูตรโปรด แตะรูปหัวใจในสูตรที่ชอบ' : 'ยังไม่มีสูตรที่ของครบ ลองอัปเดตหน้า “ในครัว”'}</p>`;
-  return `<div class="grid">${l.map((r) => { const n = lacks(r).length; return `<a class="rcard" href="#/r/${encodeURIComponent(r.id)}"><div class="pic" style="background:${picBg(r)}">${pic(r)}</div><div class="b"><div><h3>${esc(r.title)}</h3><p class="sm ${n ? 'mute' : 'ok'}">${n || !stock.size ? [r.servings && r.servings + ' ที่', r.minutes && r.minutes + ' นาที', stock.size ? 'ขาด ' + n : r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ') : 'ของครบแล้ว'}</p></div>${D.favs[r.id] ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="#B94F29" role="img" aria-label="สูตรโปรด" style="flex:none;margin-top:2px">${IC.heart}</svg>` : ''}</div></a>`; }).join('')}</div>`;
+  if (!l.length) return `<p class="empty">${!D.recipes.some((r) => kindOf(r) === ui.kind) ? (ui.kind === 'drink' ? 'ยังไม่มีสูตรเครื่องดื่ม กด “+ เพิ่มสูตร” แล้วเลือกประเภทเครื่องดื่ม' : 'ยังไม่มีสูตร กด “+ เพิ่มสูตร” เพื่อเริ่ม') : q ? 'ไม่เจอสูตรนี้' : ui.f === 'fav' ? 'ยังไม่มีสูตรโปรด แตะรูปหัวใจในสูตรที่ชอบ' : 'ยังไม่มีสูตรที่ของครบ ลองอัปเดตหน้า “ในครัว”'}</p>`;
+  return `<div class="grid">${l.map((r) => { const n = lacks(r).length; return `<a class="rcard" href="#/r/${encodeURIComponent(r.id)}"><div class="pic" style="background:${picBg(r)}">${pic(r)}</div><div class="b"><div><h3>${esc(r.title)}</h3><p class="sm ${n ? 'mute' : 'ok'}">${n || !stock.size ? [r.servings && r.servings + perText(r), r.minutes && r.minutes + ' นาที', stock.size ? 'ขาด ' + n : r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ') : 'ของครบแล้ว'}</p></div>${D.favs[r.id] ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="#B94F29" role="img" aria-label="สูตรโปรด" style="flex:none;margin-top:2px">${IC.heart}</svg>` : ''}</div></a>`; }).join('')}</div>`;
 }
-const mealCard = (p, extra = '') => { const r = recipe(p.recipeId), n = r.ingredients.filter((g) => !g.optional && !got(chosen(p, g))).length; return `<a class="meal" style="flex:1;min-width:0" href="#/r/${encodeURIComponent(r.id)}"><span class="pic" style="background:${picBg(r)}">${pic(r)}</span><span class="txt">${extra}<strong>${esc(r.title)}</strong><span class="mute" style="font-size:14px">${[p.servings && esc(p.servings) + ' ที่', n ? `ขาดอีก ${n} อย่าง` : 'ของครบแล้ว'].filter(Boolean).join(' · ')}</span></span></a>`; };
+const mealCard = (p, extra = '') => { const r = recipe(p.recipeId), n = r.ingredients.filter((g) => !g.optional && !got(chosen(p, g))).length; return `<a class="meal" style="flex:1;min-width:0" href="#/r/${encodeURIComponent(r.id)}"><span class="pic" style="background:${picBg(r)}">${pic(r)}</span><span class="txt">${extra}<strong>${esc(r.title)}</strong><span class="mute" style="font-size:14px">${[p.servings && esc(p.servings) + perText(r), n ? `ขาดอีก ${n} อย่าง` : 'ของครบแล้ว'].filter(Boolean).join(' · ')}</span></span></a>`; };
 function vHome() {
   const t = activePlan().filter((p) => p.date === iso());
   return `<main class="wrap"><header class="row between"><span class="brand">Mind Recipe</span>${avatar()}</header>
@@ -468,6 +471,7 @@ function vHome() {
   ${searchBox('q', ui.q, 'ค้นหาสูตรหรือวัตถุดิบ')}</div>
   ${t.length ? `<section class="today"><div class="row between"><h2>วันนี้ทำ</h2><span>${dayText(iso()).replace('วันนี้ ', '')}</span></div>${t.map((p) => mealCard(p)).join('')}</section>` : ''}</div>
   ${tabs(0, 'newRecipe', '+ เพิ่มสูตร')}
+  <div class="chips">${[['food', 'อาหาร'], ['drink', 'เครื่องดื่ม']].map(([k, n]) => `<button type="button" class="chip" data-a="kind" data-k="${k}" aria-pressed="${ui.kind === k}">${n} (${D.recipes.filter((r) => kindOf(r) === k).length})</button>`).join('')}</div>
   <div class="chips">${[['all', 'ทั้งหมด'], ['fav', 'โปรด'], ['can', 'ของครบ ทำได้เลย']].map(([k, n]) => `<button type="button" class="chip" data-a="filter" data-k="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div>
   <div id="list">${homeList()}</div></main>${nav('#/')}`;
 }
@@ -477,13 +481,13 @@ function vRecipe(r) {
   const k = 'r' + r.id, tick = (i) => (ui.ticks[k + i] ? 'checked' : ''), fav = !!D.favs[r.id], pl = activePlan().filter((p) => p.recipeId === r.id && p.date >= iso());
   const ing = r.ingredients.map((g, i) => `<label class="check"><input type="checkbox" data-tick="${esc(k)}i${i}" ${tick('i' + i)}><span class="n">${g.names.map(esc).join(' หรือ ')}</span>${g.optional ? '<span class="tag g">ไม่ใส่ก็ได้</span>' : !stock.size || g.names.some(got) ? '' : '<span class="tag">ขาด</span>'}<span class="amt">${esc(clean(g.amount + ' ' + g.unit))}</span></label>`).join('');
   const st = r.steps.map((s, i) => { const t = D.techniques.find((x) => x.id === s.tech); return `<div style="border-bottom:1px solid var(--line)"><label class="check" style="align-items:flex-start;border:0;padding:12px 0"><input type="checkbox" data-tick="${esc(k)}s${i}" ${tick('s' + i)}><span class="n"><strong style="font-family:var(--serif);color:var(--clay-d)">${i + 1}.</strong> ${esc(s.text)}</span></label>${t ? `<a href="#/t/${encodeURIComponent(t.id)}" style="display:inline-flex;align-items:center;min-height:44px;margin:-8px 0 4px 34px;font-weight:500">เทคนิค: ${esc(t.title)}</a>` : ''}</div>`; }).join('');
-  const meta = [r.servings && r.servings + ' ที่', r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ');
+  const meta = [r.servings && r.servings + perText(r), r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ');
   if (W()) return `<main class="wrap panes rec"><section class="pane" data-scroll="ing-${esc(r.id)}"><div class="photo"><div class="pic" id="bigpic" data-id="${esc(r.id)}">${pic(r)}</div><button type="button" class="round l" data-a="back" aria-label="กลับ">${ic('back')}</button><button type="button" class="round r" data-a="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="สูตรโปรด"><svg width="22" height="22" viewBox="0 0 24 24" fill="${fav ? '#B94F29' : 'none'}" stroke="#B94F29" stroke-width="2" aria-hidden="true">${IC.heart}</svg></button></div>
     <div><h1>${esc(r.title)}</h1><p class="mute">${meta}</p>${pl.length ? `<p class="clay">อยู่ในแผน ${pl.map((p) => dayText(p.date)).join(', ')}</p>` : ''}</div><div class="row"><button type="button" class="btn" data-a="addPlan" data-id="${esc(r.id)}">เพิ่มในเมนูที่จะทำ</button><button type="button" class="btn alt" style="flex:none" data-a="editRecipe" data-id="${esc(r.id)}">แก้ไข</button></div><div><h2>วัตถุดิบ</h2>${ing}</div></section>
     <section class="pane steps" data-scroll="step-${esc(r.id)}">${r.description ? `<p>${esc(r.description)}</p>` : ''}<h2>ขั้นตอน</h2><div>${st || '<p class="empty">ยังไม่ได้ใส่ขั้นตอน</p>'}</div></section></main>${nav('#/')}`;
   return `<main class="wrap" style="padding-bottom:130px"><div class="photo"><div class="pic" id="bigpic" data-id="${esc(r.id)}">${pic(r)}</div><button type="button" class="round l" data-a="back" aria-label="กลับ">${ic('back')}</button><button type="button" class="round r" data-a="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="สูตรโปรด"><svg width="22" height="22" viewBox="0 0 24 24" fill="${fav ? '#B94F29' : 'none'}" stroke="#B94F29" stroke-width="2" aria-hidden="true">${IC.heart}</svg></button></div>
   <div class="sheet"><div class="row between" style="align-items:flex-start"><h1>${esc(r.title)}</h1><button type="button" class="pill" data-a="editRecipe" data-id="${esc(r.id)}">แก้ไข</button></div>
-  <p class="mute">${[r.servings && r.servings + ' ที่', r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ')}</p>${r.description ? `<p>${esc(r.description)}</p>` : ''}${pl.length ? `<p class="clay">อยู่ในแผน ${pl.map((p) => dayText(p.date)).join(', ')}</p>` : ''}
+  <p class="mute">${[r.servings && r.servings + perText(r), r.minutes && r.minutes + ' นาที', r.ingredients.length + ' วัตถุดิบ'].filter(Boolean).map(esc).join(' · ')}</p>${r.description ? `<p>${esc(r.description)}</p>` : ''}${pl.length ? `<p class="clay">อยู่ในแผน ${pl.map((p) => dayText(p.date)).join(', ')}</p>` : ''}
   <div class="seg" role="group" aria-label="ส่วนของสูตร"><button type="button" data-a="tab" data-k="ing" aria-pressed="${ui.tab === 'ing'}">วัตถุดิบ</button><button type="button" data-a="tab" data-k="step" aria-pressed="${ui.tab === 'step'}">ขั้นตอน</button></div>
   <div>${ui.tab === 'ing' ? ing : st || '<p class="empty">ยังไม่ได้ใส่ขั้นตอน</p>'}</div></div></main>
   <div class="act"><div><button type="button" class="btn" data-a="addPlan" data-id="${esc(r.id)}">เพิ่มในเมนูที่จะทำ</button></div></div>`;
@@ -552,9 +556,9 @@ function openFull(title, body, onSave) {
   document.body.append(d); d.showModal(); d.markDirty = () => { dirty = true; }; return d;
 }
 const nameInput = (v, first) => `<div class="row" style="gap:4px"><input class="in1" data-n list="ingNames" value="${esc(v)}" placeholder="${first ? 'ชื่อวัตถุดิบ' : 'หรือใช้...'}" aria-label="ชื่อวัตถุดิบ" autocomplete="off">${first ? '' : `<button type="button" class="x" data-rmn aria-label="เอาตัวเลือกนี้ออก">${ic('x')}</button>`}</div>`;
-const ingRow = (g = { category: 'meat', names: [''], amount: '', unit: '' }) => `<div class="irow" data-ing><div class="row" style="align-items:flex-start;gap:4px"><div data-names style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px">${g.names.map((n, i) => nameInput(n, !i)).join('')}</div><button type="button" class="x" data-rm aria-label="ลบวัตถุดิบนี้">${ic('x')}</button></div>
-  <div class="g3"><input class="in1" data-amt value="${esc(g.amount)}" placeholder="ปริมาณ" aria-label="ปริมาณ"><input class="in1" data-unit list="unitNames" value="${esc(g.unit)}" placeholder="หน่วย" aria-label="หน่วย"><select class="in1" data-cat aria-label="หมวด">${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${g.category === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-  <div class="row between"><button type="button" class="link" data-or>+ หรือ</button><label class="opt"><input type="checkbox" class="cb" data-opt ${g.optional ? 'checked' : ''}>ไม่ใส่ก็ได้</label></div></div>`;
+const ingRow = (g = { category: 'meat', names: [''], amount: '', unit: '' }, kind = 'food') => { const sel = KIND_CATS[kind].includes(g.category) ? g.category : KIND_CATS[kind][0]; return `<div class="irow" data-ing><div class="row" style="align-items:flex-start;gap:4px"><div data-names style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px">${g.names.map((n, i) => nameInput(n, !i)).join('')}</div><button type="button" class="x" data-rm aria-label="ลบวัตถุดิบนี้">${ic('x')}</button></div>
+  <div class="g3"><input class="in1" data-amt value="${esc(g.amount)}" placeholder="ปริมาณ" aria-label="ปริมาณ"><input class="in1" data-unit list="unitNames" value="${esc(g.unit)}" placeholder="หน่วย" aria-label="หน่วย"><select class="in1" data-cat aria-label="หมวด">${KIND_CATS[kind].map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${CATS[k]}</option>`).join('')}</select></div>
+  <div class="row between"><button type="button" class="link" data-or>+ หรือ</button><label class="opt"><input type="checkbox" class="cb" data-opt ${g.optional ? 'checked' : ''}>ไม่ใส่ก็ได้</label></div></div>` };
 const stepRow = (s = { text: '', tech: '' }) => `<div class="irow" data-step><div class="row" style="align-items:flex-start;gap:4px"><textarea class="in1" rows="2" placeholder="ทำอะไร" aria-label="ขั้นตอน">${esc(s.text)}</textarea><button type="button" class="x" data-rm aria-label="ลบขั้นตอนนี้">${ic('x')}</button></div>${D.techniques.length ? `<select class="in1" aria-label="ลิงก์เทคนิค"><option value="">ไม่ลิงก์เทคนิค</option>${[...D.techniques].sort(byTitle).map((t) => `<option value="${esc(t.id)}" ${s.tech === t.id ? 'selected' : ''}>เทคนิค: ${esc(t.title)}</option>`).join('')}</select>` : ''}</div>`;
 async function shrink(file) {
   const url = URL.createObjectURL(file);
@@ -567,14 +571,16 @@ async function shrink(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 function editRecipe(id) {
-  const r = id ? recipe(id) : null; let photo;
+  const r = id ? recipe(id) : null; let photo; const kind0 = r ? kindOf(r) : ui.kind;
   const d = openFull(r ? 'แก้ไขสูตร' : 'เพิ่มสูตร', `
     <datalist id="ingNames">${allNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="unitNames">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
+    ${r ? '' : '<button type="button" class="dash" data-paste>📋 วางข้อความสูตร</button>'}
+    <label class="f">ประเภท<select name="rkind"><option value="food" ${kind0 === 'food' ? 'selected' : ''}>อาหาร</option><option value="drink" ${kind0 === 'drink' ? 'selected' : ''}>เครื่องดื่ม</option></select></label>
     <label class="f">ชื่อสูตร<input name="title" value="${esc(r && r.title)}" maxlength="120"></label>
     <div class="row"><div class="pic" data-prev style="width:96px;height:96px;border-radius:18px;overflow:hidden;flex:none;background:${r ? picBg(r) : '#E9D9B9'}">${r ? pic(r) : art('').svg}</div><div style="display:flex;flex-direction:column;align-items:flex-start"><label class="pill" style="display:flex;align-items:center;cursor:pointer">เลือกรูป<input type="file" accept="image/*" data-photo style="position:absolute;opacity:0;width:1px;height:1px"></label><button type="button" class="link" data-nophoto ${r && r.thumb ? '' : 'hidden'}>เอารูปออก</button></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">กี่ที่<input name="servings" inputmode="decimal" value="${esc(r && r.servings)}"></label><label class="f">เวลาทำ (นาที)<input name="minutes" inputmode="numeric" value="${esc(r && r.minutes)}"></label></div>
     <label class="f">คำอธิบาย<textarea name="description" rows="2">${esc(r && r.description)}</textarea></label>
-    <div class="ed2"><section><h2>วัตถุดิบ</h2><div data-ings style="display:flex;flex-direction:column;gap:10px">${(r ? r.ingredients : [undefined]).map((g) => ingRow(g)).join('')}</div><button type="button" class="dash" data-adding>+ เพิ่มวัตถุดิบ</button></section>
+    <div class="ed2"><section><h2>วัตถุดิบ</h2><div data-ings style="display:flex;flex-direction:column;gap:10px">${(r ? r.ingredients : [undefined]).map((g) => ingRow(g, kind0)).join('')}</div><button type="button" class="dash" data-adding>+ เพิ่มวัตถุดิบ</button></section>
     <section><h2>ขั้นตอน</h2><div data-steps style="display:flex;flex-direction:column;gap:10px">${(r && r.steps.length ? r.steps : [undefined]).map((s) => stepRow(s)).join('')}</div><button type="button" class="dash" data-addstep>+ เพิ่มขั้นตอน</button></section></div>
     ${r ? '<button type="button" class="link" data-del>ลบสูตรนี้</button>' : ''}`, async (d) => {
     const v = (n) => clean($(`[name=${n}]`, d).value), title = v('title');
@@ -589,8 +595,9 @@ function editRecipe(id) {
     }
     const fix = (n) => same.get(key(n)) || canon(n);
     const ref = r ? col('recipes').doc(r.id) : col('recipes').doc(uid()), b = db.batch();
-    const data = { title, description: $('[name=description]', d).value.trim(), servings: v('servings'), minutes: v('minutes'), ingredients: ings.map(({ el, ...g }) => ({ ...g, names: [...new Set(g.names.map(fix))] })), steps: $$('[data-step]', d).map((el) => ({ text: clean($('textarea', el).value), tech: $('select', el) ? $('select', el).value : '' })).filter((s) => s.text), updatedAt: Date.now(), updatedBy: me.uid };
+    const data = { title, kind: $('[name=rkind]', d).value === 'drink' ? 'drink' : 'food', description: $('[name=description]', d).value.trim(), servings: v('servings'), minutes: v('minutes'), ingredients: ings.map(({ el, ...g }) => ({ ...g, names: [...new Set(g.names.map(fix))] })), steps: $$('[data-step]', d).map((el) => ({ text: clean($('textarea', el).value), tech: $('select', el) ? $('select', el).value : '' })).filter((s) => s.text), updatedAt: Date.now(), updatedBy: me.uid };
     if (!r) data.createdAt = Date.now();
+    ui.kind = data.kind; mem.set('mr_kind', ui.kind);
     if (photo) { data.thumb = photo.thumb; b.set(col('photos').doc(ref.id), { data: photo.big }); } else if (photo === null) { data.thumb = ''; b.delete(col('photos').doc(ref.id)); }
     b.set(ref, data, { merge: true });
     for (const i of fresh.values()) if (i) b.set(col('ingredients').doc(docId(i.name)), i);
@@ -599,16 +606,17 @@ function editRecipe(id) {
   });
   d.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return; const mark = () => d.markDirty();
-    if ('rm' in b.dataset) { b.closest('.irow').remove(); mark(); } else if ('rmn' in b.dataset) { b.parentElement.remove(); mark(); }
+    if ('paste' in b.dataset) { pasteInto(d); } else if ('rm' in b.dataset) { b.closest('.irow').remove(); mark(); } else if ('rmn' in b.dataset) { b.parentElement.remove(); mark(); }
     else if ('or' in b.dataset) { const n = $('[data-names]', b.closest('.irow')); n.insertAdjacentHTML('beforeend', nameInput('', false)); $('.row:last-child input', n).focus(); }
-    else if ('adding' in b.dataset) { const c = $('[data-ings]', d), last = $('[data-ing]:last-child [data-cat]', c); c.insertAdjacentHTML('beforeend', ingRow({ category: last ? last.value : 'meat', names: [''], amount: '', unit: '' })); $('[data-ing]:last-child [data-n]', c).focus(); }
+    else if ('adding' in b.dataset) { const c = $('[data-ings]', d), last = $('[data-ing]:last-child [data-cat]', c); c.insertAdjacentHTML('beforeend', ingRow({ category: last ? last.value : KIND_CATS[$('[name=rkind]', d).value][0], names: [''], amount: '', unit: '' }, $('[name=rkind]', d).value)); $('[data-ing]:last-child [data-n]', c).focus(); }
     else if ('addstep' in b.dataset) { const c = $('[data-steps]', d); c.insertAdjacentHTML('beforeend', stepRow()); $('[data-step]:last-child textarea', c).focus(); }
     else if ('nophoto' in b.dataset) { photo = null; $('[data-prev]', d).innerHTML = art($('[name=title]', d).value).svg; b.hidden = true; mark(); }
     else if ('del' in b.dataset && await sure(`ลบ “${r.title}” ไหม`, 'สูตรนี้ใช้ร่วมกัน ลบแล้วหายจากทั้งสองคน และกู้คืนไม่ได้', 'ลบสูตร')) { const x = db.batch(); x.delete(col('recipes').doc(r.id)); x.delete(col('photos').doc(r.id)); x.commit().catch(fail); d.close(); location.hash = '#/'; toast('ลบแล้ว'); }
   });
   d.addEventListener('change', async (e) => {
+    if (e.target.name === 'rkind') retag(d, e.target.value === 'drink' ? 'drink' : 'food');
     if ('photo' in e.target.dataset && e.target.files[0]) { try { photo = await shrink(e.target.files[0]); $('[data-prev]', d).innerHTML = `<img src="${photo.thumb}" alt="">`; $('[data-nophoto]', d).hidden = false; } catch (x) { toast('เปิดรูปนี้ไม่ได้ ลองรูปแบบ JPG หรือ PNG'); } }
-    if ('n' in e.target.dataset) { const c = cat.get(canon(e.target.value)); if (CATS[c] && alias.has(key(e.target.value))) $('[data-cat]', e.target.closest('.irow')).value = c; }
+    if ('n' in e.target.dataset) { const c = cat.get(canon(e.target.value)); if (KIND_CATS[$('[name=rkind]', d).value].includes(c) && alias.has(key(e.target.value))) $('[data-cat]', e.target.closest('.irow')).value = c; }
   });
 }
 function dist(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; } return p[b.length]; }
@@ -616,6 +624,188 @@ function nearest(n) {
   const k = key(n).replace(/\s/g, ''); let best = null, bd = 9;
   for (const x of allNames()) { const y = key(x).replace(/\s/g, ''), l = Math.min(k.length, y.length); if (l < 4) continue; const e = dist(k, y), ok = e <= (l >= 8 ? 2 : 1); if (ok && e < bd) { bd = e; best = x; } }
   return best;
+}
+
+/* ---------- วางข้อความสูตร (แยกเป็นฟอร์ม) ---------- */
+const norm = (s) => String(s ?? '').trim();
+const KIND_CATS = { food: ['meat', 'veg', 'season'], drink: ['base', 'fruit', 'season'] };
+const UNIT_MAP = {
+  'g':'กรัม','kg':'กิโลกรัม','กก.':'กิโลกรัม','กก':'กิโลกรัม','ก.':'กรัม','มล.':'มิลลิลิตร','ml':'มิลลิลิตร','l':'ลิตร',
+  'tbsp':'ช้อนโต๊ะ','tablespoon':'ช้อนโต๊ะ','tablespoons':'ช้อนโต๊ะ','tsp':'ช้อนชา','teaspoon':'ช้อนชา','teaspoons':'ช้อนชา',
+  'cup':'ถ้วยตวง','cups':'ถ้วยตวง','ถ้วย':'ถ้วยตวง','clove':'กลีบ','cloves':'กลีบ','piece':'ชิ้น','pieces':'ชิ้น','slice':'ชิ้น','slices':'ชิ้น'
+};
+const UNIT_WORDS = ['กิโลกรัม','มิลลิลิตร','ช้อนโต๊ะ','ช้อนชา','ถ้วยตวง','กรัม','ลิตร','ฟอง','ชิ้น','กลีบ','ต้น','ใบ','หัว','ขีด','ลูก','หยด','ซอง','กำ','เม็ด','แผ่น','ราก','ฝัก','ผล','ช้อน','มัด','ก้อน','ถ้วย','แก้ว','กก.','กก','มล.','ก.',
+  'tablespoons','tablespoon','teaspoons','teaspoon','tbsp','tsp','cups','cup','kg','ml','oz','lb','g','l','pinch','cloves','clove','pieces','piece','slices','slice'];
+const _esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const UNIT_RE = UNIT_WORDS.slice().sort((a,b) => b.length - a.length).map(_esc).join('|');
+const NUM_RE = '(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?|[½¼¾])';
+const ING_START_RE = new RegExp('^(' + NUM_RE + ')\\s*(?:(' + UNIT_RE + ')(?=\\s|$))?\\s*(.*)$', 'i');
+const ING_END_RE = new RegExp('^(.+?)\\s*[:：\\-–]?\\s*(' + NUM_RE + ')\\s*(?:(' + UNIT_RE + ')\\s*)?$', 'i');
+const ING_VAGUE_RE = /^(.+?)\s*(ตามชอบ|เล็กน้อย|พอประมาณ|พอสมควร)$/;
+
+function normUnit(u){ return u ? (UNIT_MAP[u.toLowerCase()] || u) : ''; }
+
+function parseIngredientCore(line){
+  line = line.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
+  let m = line.match(ING_START_RE);
+  if(m && norm(m[3])) return { name: norm(m[3]), amount: norm(m[1]), unit: normUnit(m[2]) };
+  m = line.match(ING_END_RE);
+  if(m && norm(m[1])) return { name: norm(m[1]), amount: norm(m[2]), unit: normUnit(m[3]) };
+  m = line.match(ING_VAGUE_RE);
+  if(m) return { name: norm(m[1]), amount: '', unit: m[2] };
+  return { name: line, amount: '', unit: '' };
+}
+
+function parseIngredientLine(line){
+  let optional = false;
+  line = line.replace(/\s*[(（]?\s*(ไม่ใส่ก็ได้|ใส่หรือไม่ก็ได้|optional)\s*[)）]?\s*/i, () => { optional = true; return ' '; }).trim();
+  return { ...parseIngredientCore(line), optional };
+}
+
+function kwHit(name, list){
+  const n = name.toLowerCase();
+  return list.some(k => /^[a-z ]+$/.test(k) ? new RegExp('\\b' + k + 's?\\b').test(n) : n.includes(k));
+}
+const KW = {
+  foodSeason: ['น้ำปลา','ซีอิ๊ว','ซอส','เกลือ','น้ำตาล','พริกไทย','น้ำมัน','ผงปรุง','ซุป','น้ำส้มสายชู','กะทิ','แป้ง','ผงชูรส','เต้าเจี้ยว','พริกแกง','น้ำจิ้ม','เครื่องปรุง','ผงกะหรี่','ผงฟู','เนย','นมข้น','มายองเนส','น้ำผึ้ง','น้ำมะขาม','ปลาร้า','กะปิ',
+    'salt','sugar','pepper','oil','sauce','vinegar','soy','flour','butter','cream','spice','powder','paste','stock','broth','honey','seasoning'],
+  foodMeat: ['หมู','ไก่','เนื้อ','ปลา','กุ้ง','หมึก','ปู','หอย','ไข่','เบคอน','ไส้กรอก','แฮม','ตับ','เป็ด','แหนม','กระดูก','ซี่โครง','สันใน','สันนอก','น่อง','ปีก','เครื่องใน','กุนเชียง','ลูกชิ้น','แซลมอน','ทูน่า',
+    'pork','chicken','beef','fish','shrimp','prawn','egg','bacon','sausage','ham','duck','squid','crab','lamb','salmon','tuna','meat','mince'],
+  drinkSeason: ['น้ำเชื่อม','ไซรัป','น้ำตาล','น้ำผึ้ง','น้ำแข็ง','วิปครีม','ครีม','ไข่มุก','เยลลี่','ท็อปปิ้ง','นมข้น','เกลือ','อบเชย','ซอส','ผง',
+    'syrup','sugar','honey','ice','cream','whipped','topping','sauce','salt','cinnamon'],
+  drinkBase: ['กาแฟ','เอสเพรสโซ','ชา','นม','โกโก้','มัทฉะ','โซดา','น้ำเปล่า','น้ำร้อน','น้ำเย็น','น้ำสะอาด','เหล้า','ไวน์','เบียร์','วอดก้า','วิสกี้','เตกีล่า','โยเกิร์ต','ยาคูลท์','โซจู','สาเก','น้ำอัดลม','โค้ก',
+    'coffee','espresso','tea','milk','cocoa','matcha','soda','water','wine','beer','vodka','rum','gin','whisky','whiskey','tequila','yogurt','sake']
+};
+function guessCategory(name, type){
+  if(type === 'drink'){
+    if(kwHit(name, KW.drinkSeason)) return 'season';
+    if(norm(name) === 'น้ำ' || kwHit(name, KW.drinkBase)) return 'base';
+    return 'fruit';
+  }
+  if(kwHit(name, KW.foodSeason)) return 'season';
+  if(kwHit(name, KW.foodMeat)) return 'meat';
+  return 'veg';
+}
+
+function buildIngredient(parsed, type, forcedCat){
+  const cat = (forcedCat && KIND_CATS[type].includes(forcedCat)) ? forcedCat : guessCategory(parsed.name, type);
+  const split = parsed.name.split(/\s+หรือ\s+|\s+or\s+/i).map(norm).filter(Boolean);
+  return { category: cat, names: split.length ? split : [parsed.name], amount: parsed.amount || '', unit: parsed.unit || '', optional: !!parsed.optional };
+}
+
+function firstNumber(v){
+  if(Array.isArray(v)) v = v[0];
+  const m = String(v == null ? '' : v).match(/\d+/);
+  return m ? m[0] : '';
+}
+function flattenSteps(raw){
+  const out = [];
+  (function walk(x){
+    if(!x) return;
+    if(typeof x === 'string'){ x.split('\n').map(norm).filter(Boolean).forEach(l => out.push(cleanStepLine(l))); return; }
+    if(Array.isArray(x)){ x.forEach(walk); return; }
+    if(typeof x === 'object'){
+      if(x.itemListElement) walk(x.itemListElement);
+      else walk(x.text || x.name);
+    }
+  })(raw);
+  return out.filter(Boolean);
+}
+function cleanStepLine(l){
+  return norm(l.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '')
+    .replace(/^(?:ขั้นตอน(?:ที่)?\s*)?\d+\s*[.)\-:：]\s*/, '')
+    .replace(/^step\s*\d+\s*[:.)\-]?\s*/i, ''));
+}
+
+function tryParseJsonRecipe(text, type){
+  if(!/^[\[{]/.test(text)) return null;
+  let data;
+  try{ data = JSON.parse(text); }catch(e){ return null; }
+  let obj = Array.isArray(data) ? data[0] : data;
+  if(obj && Array.isArray(obj['@graph'])){
+    obj = obj['@graph'].find(x => x && (x['@type'] === 'Recipe' || (Array.isArray(x['@type']) && x['@type'].includes('Recipe')))) || obj;
+  }
+  if(!obj || typeof obj !== 'object') return null;
+  const rawIngs = obj.ingredients || obj.recipeIngredient || [];
+  const title = norm(String(obj.title || obj.name || ''));
+  if(!title && !(Array.isArray(rawIngs) && rawIngs.length)) return null;
+  const ingredients = (Array.isArray(rawIngs) ? rawIngs : []).map(it => {
+    if(typeof it === 'string') return buildIngredient(parseIngredientLine(it), type);
+    if(it && Array.isArray(it.names) && it.names.length){
+      const cat = KIND_CATS[type].includes(it.category) ? it.category : guessCategory(it.names[0], type);
+      return { category: cat, names: it.names.map(norm).filter(Boolean), amount: norm(it.amount), unit: norm(it.unit), optional: !!it.optional };
+    }
+    if(it && (it.name || it.ingredient)){
+      return buildIngredient({ name: norm(String(it.name || it.ingredient)), amount: norm(String(it.amount || it.quantity || '')), unit: normUnit(norm(String(it.unit || ''))) }, type, it.category);
+    }
+    return null;
+  }).filter(i => i && i.names.length);
+  return {
+    title,
+    description: norm(String(obj.description || '')),
+    servings: firstNumber(obj.servings != null ? obj.servings : obj.recipeYield),
+    ingredients,
+    steps: flattenSteps(obj.steps || obj.recipeInstructions || obj.instructions || [])
+  };
+}
+
+function parseRecipeText(text, type){
+  text = (text || '').replace(/\r/g, '').trim();
+  const asJson = tryParseJsonRecipe(text, type);
+  if(asJson) return asJson;
+
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const ingHead  = /^[#*\s]*(ส่วนผสม|วัตถุดิบ|เครื่องปรุง|ingredients?)[\s*]*(\(.*\))?\s*[:：]?\s*$/i;
+  const stepHead = /^[#*\s]*(วิธีทำ|วิธีการทำ|ขั้นตอน(?:การทำ)?|วิธีปรุง|directions?|instructions?|method|steps?)[\s*]*(\(.*\))?\s*[:：]?\s*$/i;
+  const stepLike = /^(\d+\s*[.)]\s|ขั้นตอน|step\s*\d)/i;
+  const servingRe = /(?:สำหรับ|ได้|เสิร์ฟ|serves?|servings?|yield)\D{0,3}(\d+)|(\d+)\s*(?:ที่|คน|เสิร์ฟ|servings?|แก้ว)/i;
+  const hasHeads = lines.some(l => ingHead.test(l) || stepHead.test(l));
+
+  let mode = 'pre', title = '', servings = '';
+  const descLines = [], ingLines = [], stepLines = [];
+  lines.forEach(line => {
+    if(ingHead.test(line)){ mode = 'ing'; return; }
+    if(stepHead.test(line)){ mode = 'step'; return; }
+    if(!title){ title = norm(line.replace(/^[#*\s"'“”]+|[*\s"'“”]+$/g, '')); return; }
+    let m = mode;
+    if(!hasHeads) m = (stepLines.length || stepLike.test(line) || line.length > 70) ? 'step' : 'ing';
+    if(m === 'pre'){
+      const sv = line.match(servingRe);
+      if(sv && !servings){ servings = sv[1] || sv[2]; if(line.length <= 40) return; }
+      descLines.push(line);
+    } else if(m === 'ing') ingLines.push(line);
+    else stepLines.push(line);
+  });
+
+  return {
+    title,
+    description: descLines.join(' ').slice(0, 200),
+    servings,
+    ingredients: ingLines.map(l => parseIngredientLine(l)).filter(p => p.name).map(p => buildIngredient(p, type)),
+    steps: stepLines.map(cleanStepLine).filter(Boolean)
+  };
+}
+
+function retag(d, kind) {
+  $$('[data-ing]', d).forEach((el) => {
+    const s = $('[data-cat]', el), n = clean($('[data-n]', el).value), c0 = cat.get(canon(n)), list = KIND_CATS[kind];
+    const next = list.includes(s.value) ? s.value : list.includes(c0) ? c0 : n ? guessCategory(n, kind) : list[0];
+    s.innerHTML = list.map((k) => `<option value="${k}">${CATS[k]}</option>`).join(''); s.value = next;
+  });
+}
+async function pasteInto(d) {
+  const kind = $('[name=rkind]', d).value === 'drink' ? 'drink' : 'food';
+  const text = await ask('วางข้อความสูตร', `<p class="mute sm" style="margin-bottom:10px">วางสูตรที่คัดลอกมา (ชื่อ / ส่วนผสม / วิธีทำ) ระบบจะแยกลงฟอร์มให้ตรวจก่อนบันทึก รองรับ JSON ด้วย</p><textarea class="in1" rows="9" data-paste placeholder="ผัดกะเพราหมูสับ&#10;ส่วนผสม&#10;หมูสับ 200 กรัม&#10;วิธีทำ&#10;1. ผัดกระเทียมให้หอม"></textarea>`, [{ t: 'แยกเป็นสูตร', v: (x) => $('[data-paste]', x).value }, { t: 'ยกเลิก', v: null, cls: 'alt' }]);
+  if (!norm(text)) return;
+  const p = parseRecipeText(text, kind);
+  if (!p.title && !p.ingredients.length && !p.steps.length) { toast('แยกสูตรจากข้อความนี้ไม่ได้ ลองใส่ชื่อสูตร ส่วนผสม และวิธีทำ'); return; }
+  if (p.title) $('[name=title]', d).value = p.title;
+  if (p.servings) $('[name=servings]', d).value = p.servings;
+  if (p.description) $('[name=description]', d).value = p.description;
+  const ings = p.ingredients.map((g) => { const m = cat.get(canon(g.names[0])); return KIND_CATS[kind].includes(m) ? { ...g, category: m } : g; });
+  $('[data-ings]', d).innerHTML = (ings.length ? ings : [undefined]).map((g) => ingRow(g, kind)).join('');
+  $('[data-steps]', d).innerHTML = (p.steps.length ? p.steps.map((s) => ({ text: s, tech: '' })) : [undefined]).map((s) => stepRow(s)).join('');
+  d.markDirty(); toast('แยกให้แล้ว ตรวจหมวดวัตถุดิบและปริมาณก่อนบันทึก');
 }
 
 /* ---------- ฟอร์มเทคนิค ---------- */
@@ -660,7 +850,7 @@ async function planDialog(title, p, yes) {
 function save(name, text, type) { const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); }
 function csv() {
   const q = (v) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  return '\uFEFF' + [['ชื่อสูตรอาหาร', 'คำอธิบาย', 'จำนวนเสิร์ฟ', 'เวลา (นาที)', 'วัตถุดิบ', 'ขั้นตอน'], ...[...D.recipes].sort(byTitle).map((r) => [r.title, r.description, r.servings, r.minutes, r.ingredients.map((g) => clean(`[${CATS[g.category] || ''}] ${g.names.join(' หรือ ')} ${g.amount} ${g.unit}`)).join('\n'), r.steps.map((s, i) => `${i + 1}. ${s.text}`).join('\n')])].map((r) => r.map(q).join(',')).join('\r\n');
+  return '\uFEFF' + [['ประเภท', 'ชื่อสูตร', 'คำอธิบาย', 'จำนวนเสิร์ฟ', 'เวลา (นาที)', 'วัตถุดิบ', 'ขั้นตอน'], ...[...D.recipes].sort(byTitle).map((r) => [kindOf(r) === 'drink' ? 'เครื่องดื่ม' : 'อาหาร', r.title, r.description, r.servings, r.minutes, r.ingredients.map((g) => clean(`[${CATS[g.category] || ''}] ${g.names.join(' หรือ ')} ${g.amount} ${g.unit}`)).join('\n'), r.steps.map((s, i) => `${i + 1}. ${s.text}`).join('\n')])].map((r) => r.map(q).join(',')).join('\r\n');
 }
 async function mergeNames() {
   const opts = allNames().sort((a, b) => a.localeCompare(b, 'th')).map((n) => `<option>${esc(n)}</option>`).join('');
@@ -676,7 +866,7 @@ async function mergeNames() {
 const A = {
   login, logout: () => firebase.auth().signOut(), reload: () => location.reload(), migrate: (b) => migrate(b),
   back: () => { if (ui.moved) history.back(); else location.hash = '#/'; },
-  filter: (b) => { ui.f = b.dataset.k; render(); }, tab: (b) => { ui.tab = b.dataset.k; render(); loadBig(); },
+  filter: (b) => { ui.f = b.dataset.k; render(); }, kind: (b) => { ui.kind = b.dataset.k === 'drink' ? 'drink' : 'food'; ui.f = 'all'; ui.q = ''; mem.set('mr_kind', ui.kind); render(); }, tab: (b) => { ui.tab = b.dataset.k; render(); loadBig(); },
   topic: (b) => { if (!ui.tq) { ui.open = ui.open === b.dataset.k ? '' : b.dataset.k; render(); } },
   fav: (b) => { const id = b.dataset.id; put('favs', id, D.favs[id] ? DEL() : true); },
   newRecipe: () => editRecipe(), editRecipe: (b) => editRecipe(b.dataset.id), newTech: (b) => editTech(null, b.dataset.k), editTech: (b) => editTech(b.dataset.id),
