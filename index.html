@@ -189,13 +189,15 @@ const TOPIC_LOOK = [
   ['#F2E1AE', '<path d="M4 11h16a8 8 0 0 1-5 8H9a8 8 0 0 1-5-8zM9 7.500c0-2 1.500-2 1.500-4M13.500 7.500c0-2 1.500-2 1.500-4"/>'],
   ['#EADBC2', '<path d="M4 15L16 3c3 3 3 7 0 10l-4 4zM8 19l-4-4M4 21h16"/>']
 ];
-function art(title) {
+const DRINK_ART = ['#D5E3D3', '<circle cx="100" cy="100" r="96" fill="#FFFAEF"></circle><circle cx="100" cy="100" r="78" fill="#E3ECDD"></circle><g fill="none" stroke="#8A9469" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M72 70h56l-7 62a9 9 0 0 1-9 8H88a9 9 0 0 1-9-8zM78 96h44M114 70l10-26"></path></g>'];
+function art(title, drink) {
+  if (drink) return { bg: DRINK_ART[0], svg: `<svg viewBox="0 0 200 200" aria-hidden="true">${DRINK_ART[1]}</svg>` };
   const t = title || '';
   const k = /แตงกวา/.test(t) ? 'cuke' : /ถั่วงอก/.test(t) ? 'sprout' : /กะเพรา|กระเพรา/.test(t) ? 'krapao' : /ซุป|ต้ม|แกง/.test(t) ? 'soup' : /หมู/.test(t) ? 'pork' : 'plain';
   return { bg: ART[k][0], svg: `<svg viewBox="0 0 200 200" aria-hidden="true">${ART[k][1]}</svg>` };
 }
-const pic = (r) => (r.thumb ? `<img src="${esc(r.thumb)}" alt="">` : art(r.title).svg);
-const picBg = (r) => (r.thumb ? '#E9D9B9' : art(r.title).bg);
+const pic = (r) => (r.thumb ? `<img src="${esc(r.thumb)}" alt="">` : art(r.title, r.kind === 'drink').svg);
+const picBg = (r) => (r.thumb ? '#E9D9B9' : (r.kind === 'drink' ? DRINK_ART[0] : art(r.title).bg));
 
 let toastT;
 function toast(m) { const t = $('#toast'); ($$('dialog[open]').pop() || document.body).append(t); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
@@ -641,19 +643,32 @@ const UNIT_RE = UNIT_WORDS.slice().sort((a,b) => b.length - a.length).map(_esc).
 const NUM_RE = '(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?|[½¼¾])';
 const ING_START_RE = new RegExp('^(' + NUM_RE + ')\\s*(?:(' + UNIT_RE + ')(?=\\s|$))?\\s*(.*)$', 'i');
 const ING_END_RE = new RegExp('^(.+?)\\s*[:：\\-–]?\\s*(' + NUM_RE + ')\\s*(?:(' + UNIT_RE + ')\\s*)?$', 'i');
+const ING_END2_RE = new RegExp('^(.+?)\\s*[:：\\-–]?\\s*(' + NUM_RE + ')\\s*([^\\s\\d()（）]{1,12})\\s*$', 'i');
 const ING_VAGUE_RE = /^(.+?)\s*(ตามชอบ|เล็กน้อย|พอประมาณ|พอสมควร)$/;
 
 function normUnit(u){ return u ? (UNIT_MAP[u.toLowerCase()] || u) : ''; }
 
-function parseIngredientCore(line){
+function parseAmountPart(line){
   line = line.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
   let m = line.match(ING_START_RE);
   if(m && norm(m[3])) return { name: norm(m[3]), amount: norm(m[1]), unit: normUnit(m[2]) };
   m = line.match(ING_END_RE);
   if(m && norm(m[1])) return { name: norm(m[1]), amount: norm(m[2]), unit: normUnit(m[3]) };
+  m = line.match(ING_END2_RE);
+  if(m && norm(m[1])) return { name: norm(m[1]), amount: norm(m[2]), unit: norm(m[3]) };
   m = line.match(ING_VAGUE_RE);
   if(m) return { name: norm(m[1]), amount: '', unit: m[2] };
   return { name: line, amount: '', unit: '' };
+}
+
+function parseIngredientCore(line){
+  line = line.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
+  const mn = line.match(/\s*([(（][^)）]*[)）])\s*$/);
+  if(!mn) return parseAmountPart(line);
+  const r = parseAmountPart(line.slice(0, line.length - mn[0].length));
+  if(r.amount || r.unit) r.name = norm(r.name + ' ' + mn[1]);
+  else r.name = line;
+  return r;
 }
 
 function parseIngredientLine(line){
@@ -683,6 +698,7 @@ function guessCategory(name, type){
     return 'fruit';
   }
   if(kwHit(name, KW.foodSeason)) return 'season';
+  if(name.includes('เต้าหู้')) return 'veg';
   if(kwHit(name, KW.foodMeat)) return 'meat';
   return 'veg';
 }
@@ -754,7 +770,10 @@ function parseRecipeText(text, type){
   const asJson = tryParseJsonRecipe(text, type);
   if(asJson) return asJson;
 
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const inlineHead = /^[#*\s]*(ส่วนผสม|วัตถุดิบ|ingredients?|วิธีทำ|วิธีการทำ|ขั้นตอน(?:การทำ)?|วิธีปรุง|directions?|instructions?|method|steps?)[\s*]*[:：]\s*(\S.*)$/i;
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean).flatMap(l => { const m = l.match(inlineHead); return m ? [m[1], m[2]] : [l]; });
+  const stepMark = /^ขั้นตอน(?:ที่)?\s*\d+\s*[:：.)]?\s*$/;
+  let forceStep = false;
   const ingHead  = /^[#*\s]*(ส่วนผสม|วัตถุดิบ|เครื่องปรุง|ingredients?)[\s*]*(\(.*\))?\s*[:：]?\s*$/i;
   const stepHead = /^[#*\s]*(วิธีทำ|วิธีการทำ|ขั้นตอน(?:การทำ)?|วิธีปรุง|directions?|instructions?|method|steps?)[\s*]*(\(.*\))?\s*[:：]?\s*$/i;
   const stepLike = /^(\d+\s*[.)]\s|ขั้นตอน|step\s*\d)/i;
@@ -766,9 +785,10 @@ function parseRecipeText(text, type){
   lines.forEach(line => {
     if(ingHead.test(line)){ mode = 'ing'; return; }
     if(stepHead.test(line)){ mode = 'step'; return; }
+    if(stepMark.test(line)){ mode = 'step'; forceStep = true; return; }
     if(!title){ title = norm(line.replace(/^[#*\s"'“”]+|[*\s"'“”]+$/g, '')); return; }
     let m = mode;
-    if(!hasHeads) m = (stepLines.length || stepLike.test(line) || line.length > 70) ? 'step' : 'ing';
+    if(!hasHeads) m = (forceStep || stepLines.length || stepLike.test(line) || line.length > 70) ? 'step' : 'ing';
     if(m === 'pre'){
       const sv = line.match(servingRe);
       if(sv && !servings){ servings = sv[1] || sv[2]; if(line.length <= 40) return; }
