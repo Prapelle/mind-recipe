@@ -649,7 +649,7 @@ const ING_VAGUE_RE = /^(.+?)\s*(ตามชอบ|เล็กน้อย|พ�
 function normUnit(u){ return u ? (UNIT_MAP[u.toLowerCase()] || u) : ''; }
 
 function parseAmountPart(line){
-  line = line.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
+  line = line.replace(/^[\s•·▪●○✓✔►→▢□☐■◦‣\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
   let m = line.match(ING_START_RE);
   if(m && norm(m[3])) return { name: norm(m[3]), amount: norm(m[1]), unit: normUnit(m[2]) };
   m = line.match(ING_END_RE);
@@ -662,7 +662,7 @@ function parseAmountPart(line){
 }
 
 function parseIngredientCore(line){
-  line = line.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
+  line = line.replace(/^[\s•·▪●○✓✔►→▢□☐■◦‣\-–—*]+/, '').replace(/^\d+[.)]\s+/, '').trim();
   const mn = line.match(/\s*([(（][^)）]*[)）])\s*$/);
   if(!mn) return parseAmountPart(line);
   const r = parseAmountPart(line.slice(0, line.length - mn[0].length));
@@ -686,7 +686,7 @@ const KW = {
     'salt','sugar','pepper','oil','sauce','vinegar','soy','flour','butter','cream','spice','powder','paste','stock','broth','honey','seasoning'],
   foodMeat: ['หมู','ไก่','เนื้อ','ปลา','กุ้ง','หมึก','ปู','หอย','ไข่','เบคอน','ไส้กรอก','แฮม','ตับ','เป็ด','แหนม','กระดูก','ซี่โครง','สันใน','สันนอก','น่อง','ปีก','เครื่องใน','กุนเชียง','ลูกชิ้น','แซลมอน','ทูน่า',
     'pork','chicken','beef','fish','shrimp','prawn','egg','bacon','sausage','ham','duck','squid','crab','lamb','salmon','tuna','meat','mince'],
-  drinkSeason: ['น้ำเชื่อม','ไซรัป','น้ำตาล','น้ำผึ้ง','น้ำแข็ง','วิปครีม','ครีม','ไข่มุก','เยลลี่','ท็อปปิ้ง','นมข้น','เกลือ','อบเชย','ซอส','ผง',
+  drinkSeason: ['น้ำเชื่อม','ไซรัป','น้ำตาล','น้ำผึ้ง','น้ำแข็ง','วิปครีม','ครีม','ไข่มุก','เยลลี่','ท็อปปิ้ง','นมข้น','เกลือ','อบเชย','ซอส','ผงฟู','ผงเยลลี่',
     'syrup','sugar','honey','ice','cream','whipped','topping','sauce','salt','cinnamon'],
   drinkBase: ['กาแฟ','เอสเพรสโซ','ชา','นม','โกโก้','มัทฉะ','โซดา','น้ำเปล่า','น้ำร้อน','น้ำเย็น','น้ำสะอาด','เหล้า','ไวน์','เบียร์','วอดก้า','วิสกี้','เตกีล่า','โยเกิร์ต','ยาคูลท์','โซจู','สาเก','น้ำอัดลม','โค้ก',
     'coffee','espresso','tea','milk','cocoa','matcha','soda','water','wine','beer','vodka','rum','gin','whisky','whiskey','tequila','yogurt','sake']
@@ -728,7 +728,7 @@ function flattenSteps(raw){
   return out.filter(Boolean);
 }
 function cleanStepLine(l){
-  return norm(l.replace(/^[\s•·▪●○✓✔►→\-–—*]+/, '')
+  return norm(l.replace(/^[\s•·▪●○✓✔►→▢□☐■◦‣\-–—*]+/, '')
     .replace(/^(?:ขั้นตอน(?:ที่)?\s*)?\d+\s*[.)\-:：]\s*/, '')
     .replace(/^step\s*\d+\s*[:.)\-]?\s*/i, ''));
 }
@@ -766,7 +766,7 @@ function tryParseJsonRecipe(text, type){
 }
 
 function parseRecipeText(text, type){
-  text = (text || '').replace(/\r/g, '').trim();
+  text = (text || '').replace(/\r/g, '').replace(/[๐-๙]/g, (c) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(c)).trim();
   const asJson = tryParseJsonRecipe(text, type);
   if(asJson) return asJson;
 
